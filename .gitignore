@@ -1,0 +1,12 @@
+target/
+.idea/
+*.iml
+*.iws
+.classpath
+.project
+.settings/
+.vscode/
+.env
+*.log
+.DS_Store
+HELP.md

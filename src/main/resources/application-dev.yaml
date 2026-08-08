@@ -1,0 +1,11 @@
+logging:
+  level:
+    root: INFO
+    com.migrator.app: DEBUG
+    org.hibernate.SQL: DEBUG
+
+spring:
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
