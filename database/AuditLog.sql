@@ -1,9 +1,15 @@
 -- Generic row-level audit trail (Project_Requirement.md §23, BACKEND_PROJECT_PATTERN.md §15-16).
--- One audit_logs table + one trigger function attached to every table that needs auditing;
--- new tables must explicitly call audit_table(regclass) below (no reference AuditLog.sql was
--- found under the uniora reference repo's docs/ or root at the time of writing, so this is a
--- reasonably standard Postgres implementation of the same idea: JSONB old/new diff, keyed by
--- table + row id, actor resolved from the app-written created_by/modified_by columns).
+-- Hand-run SQL, applied once per environment (psql -f database/AuditLog.sql) - schema itself is
+-- managed by Hibernate ddl-auto, but ddl-auto cannot create trigger functions, so this script is
+-- separate, same as the reference project's approach. One audit_logs table + one trigger function
+-- attached to every table that needs auditing; new tables must explicitly call
+-- audit_table(regclass) below (no reference AuditLog.sql was found under the uniora reference
+-- repo's docs/ or root at the time of writing, so this is a reasonably standard Postgres
+-- implementation of the same idea: JSONB old/new diff, keyed by table + row id, actor resolved
+-- from the app-written created_by/modified_by columns).
+--
+-- Run again (safe/idempotent) whenever a new table needs auditing - add a
+-- `SELECT audit_table('<table>');` line at the bottom for it.
 
 CREATE TABLE IF NOT EXISTS audit_logs (
     id                BIGSERIAL PRIMARY KEY,

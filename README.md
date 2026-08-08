@@ -21,13 +21,21 @@ the full spec and architecture this project follows.
    This brings up Postgres (`localhost:5432`, db `migrator_db`), Redis (`localhost:6379`),
    and MinIO (API `localhost:9000`, console `localhost:9001`).
 
-3. Run the app (Flyway migrations under `database/migrations/` run automatically on startup):
+3. Apply the audit-trigger script once per environment (schema tables themselves are handled
+   automatically by Hibernate `ddl-auto: update`; this script only adds the trigger functions,
+   which Hibernate cannot create):
+
+   ```bash
+   psql "postgresql://postgres:postgres@localhost:5432/migrator_db" -f database/AuditLog.sql
+   ```
+
+4. Run the app:
 
    ```bash
    mvn spring-boot:run
    ```
 
-4. Log in with the seeded default admin:
+5. Log in with the seeded default admin:
 
    ```bash
    curl -s -X POST http://localhost:8080/api/v1/auth/login \
@@ -40,5 +48,7 @@ the full spec and architecture this project follows.
 
 ## Notes
 
-- Schema is Flyway-managed only (`ddl-auto: validate`); never let Hibernate auto-generate DDL.
+- Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
+  (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
+  `SELECT audit_table('<table>');` line added.
 - `docker-compose down` (without `-v`) stops containers but keeps the named volumes.

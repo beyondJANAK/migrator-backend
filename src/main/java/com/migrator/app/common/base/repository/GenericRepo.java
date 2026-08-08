@@ -18,9 +18,7 @@ import java.util.Optional;
  * ported from the reference shared-library's GenericRepo (see BACKEND_PROJECT_PATTERN.md §11.2).
  */
 @NoRepositoryBean
-public interface GenericRepo<T extends BaseEntity, ID extends Serializable> extends
-        JpaSpecificationExecutor<T>,
-        JpaRepository<T, ID> {
+public interface GenericRepo<T extends BaseEntity, ID extends Serializable> extends JpaSpecificationExecutor<T>, JpaRepository<T, ID> {
 
     @Override
     @Transactional(readOnly = true)
