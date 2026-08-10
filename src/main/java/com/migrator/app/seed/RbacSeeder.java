@@ -42,6 +42,7 @@ public class RbacSeeder implements CommandLineRunner {
     private static final String ADMIN_USERNAME = "admin";
     private static final String ADMIN_EMAIL = "admin@migrator.local";
     private static final String ADMIN_DEFAULT_PASSWORD = "admin123";
+    private static final String ADMIN_ROLE_CODE = "ADMINISTRATOR";
     private static final String ADMIN_ROLE_NAME = "Administrator";
 
     private final AppModuleRepository appModuleRepository;
@@ -110,13 +111,14 @@ public class RbacSeeder implements CommandLineRunner {
 
     /** Bootstrap role holding every action on every module; flagged system so it can't be deleted. */
     private Role seedAdminRole() {
-        Role role = roleRepository.findByNameIgnoreCase(ADMIN_ROLE_NAME).orElseGet(() -> {
+        Role role = roleRepository.findByCode(ADMIN_ROLE_CODE).orElseGet(() -> {
             Role created = Role.builder()
+                    .code(ADMIN_ROLE_CODE)
                     .name(ADMIN_ROLE_NAME)
                     .description("Full access to every module. Seeded and protected.")
                     .system(true)
                     .build();
-            log.info("Seeded system role '{}'.", ADMIN_ROLE_NAME);
+            log.info("Seeded system role '{}'.", ADMIN_ROLE_CODE);
             return roleRepository.save(created);
         });
 
@@ -141,7 +143,7 @@ public class RbacSeeder implements CommandLineRunner {
         }
         if (!missing.isEmpty()) {
             rolePermissionRepository.saveAll(missing);
-            log.info("Granted {} new permission(s) to system role '{}'.", missing.size(), ADMIN_ROLE_NAME);
+            log.info("Granted {} new permission(s) to system role '{}'.", missing.size(), ADMIN_ROLE_CODE);
         }
         return role;
     }
@@ -161,7 +163,7 @@ public class RbacSeeder implements CommandLineRunner {
                 .roleId(adminRole.getId())
                 .projectId(null)
                 .build());
-        log.info("Assigned system role '{}' to user '{}'.", ADMIN_ROLE_NAME, ADMIN_USERNAME);
+        log.info("Assigned system role '{}' to user '{}'.", ADMIN_ROLE_CODE, ADMIN_USERNAME);
     }
 
     private AppModule module(String code, String name, String route, String icon, ModuleScope scope, int order) {

@@ -57,15 +57,21 @@ public class PermissionService implements PermissionChecker {
     }
 
     /**
+     * Backs {@code hasPermission(...)} in {@code @PreAuthorize} via
+     * {@link com.migrator.app.core.security.permission.AppPermissionEvaluator}.
+     *
      * @param projectId null to check a SYSTEM-scope module, otherwise the project the
      *                  PROJECT-scope module is being accessed in.
      */
+    @Override
     public boolean hasPermission(Long userId, Long projectId, String moduleCode, PermissionAction action) {
         return resolveCached(userId, projectId).contains(permissionKey(moduleCode, action));
     }
 
-    /** Guard form used by {@code @RequiresPermission}; throws 403 rather than returning false. */
-    @Override
+    /**
+     * Throwing form for checks inside service code, where an endpoint-level {@code @PreAuthorize}
+     * isn't expressive enough (e.g. the project id is only known after loading a record).
+     */
     public void assertPermission(Long userId, Long projectId, String moduleCode, PermissionAction action) {
         if (!hasPermission(userId, projectId, moduleCode, action)) {
             throw new AccessDeniedException(

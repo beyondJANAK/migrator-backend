@@ -16,6 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 public class RoleRes {
     private Long id;
+    private String code;
     private String name;
     private String description;
     private boolean system;

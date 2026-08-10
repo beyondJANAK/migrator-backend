@@ -16,6 +16,9 @@ public interface RoleRepository extends GenericRepo<Role, Long> {
     @Query("select r from Role r where lower(r.name) = lower(:name)")
     Optional<Role> findByNameIgnoreCase(@Param("name") String name);
 
+    @Query("select r from Role r where upper(r.code) = upper(:code)")
+    Optional<Role> findByCode(@Param("code") String code);
+
     @Query("select r.name from Role r where r.id in :ids")
     List<String> findNamesByIds(@Param("ids") Collection<Long> ids);
 }

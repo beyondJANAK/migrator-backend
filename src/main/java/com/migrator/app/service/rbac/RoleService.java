@@ -57,8 +57,18 @@ public class RoleService {
                 throw new ResourceAlreadyExistsException("A role with this name already exists.");
             }
         });
+        roleRepository.findByCode(req.getCode()).ifPresent(existing -> {
+            if (!existing.getId().equals(req.getId())) {
+                throw new ResourceAlreadyExistsException("A role with this code already exists.");
+            }
+        });
 
         Role role = EntityLookupUtil.findByIdOrNew(roleRepository, req.getId(), Role::new, "Role");
+        if (req.getId() == null) {
+            // Code is set once. Anything referencing a role by code (seeders, integrations) would
+            // silently break if an edit could change it.
+            role.setCode(req.getCode());
+        }
         role.setName(req.getName());
         role.setDescription(req.getDescription());
         roleRepository.save(role);
@@ -203,6 +213,7 @@ public class RoleService {
 
         return RoleRes.builder()
                 .id(role.getId())
+                .code(role.getCode())
                 .name(role.getName())
                 .description(role.getDescription())
                 .system(role.isSystem())

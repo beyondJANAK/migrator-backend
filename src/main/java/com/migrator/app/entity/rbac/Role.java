@@ -17,6 +17,9 @@ import lombok.Setter;
 /**
  * A dynamic, admin-managed role (Project_Requirement.md §1). Roles are rows, not an enum - what a
  * role can do is defined entirely by its {@link RolePermission} grants.
+ *
+ * <p>{@link #code} is the stable identifier code refers to (seeders, lookups, anything that must
+ * survive a rename); {@link #name} is display text an admin may freely edit.</p>
  */
 @Getter
 @Setter
@@ -31,6 +34,9 @@ public class Role extends AuditActiveEntity {
     @SequenceGenerator(name = "role_seq_gen", sequenceName = "role_seq", allocationSize = 1)
     @GeneratedValue(generator = "role_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
+
+    @Column(name = "code", unique = true, nullable = false, length = 60)
+    private String code;
 
     @Column(name = "name", unique = true, nullable = false, length = 100)
     private String name;

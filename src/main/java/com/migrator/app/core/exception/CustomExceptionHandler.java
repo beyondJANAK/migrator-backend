@@ -60,6 +60,22 @@ public class CustomExceptionHandler extends BaseController {
         return ResponseEntity.status(httpStatus).body(errorResponse(e.getMessage(), httpStatus));
     }
 
+    /**
+     * Raised by Spring method security when a {@code @PreAuthorize} expression denies. It is a
+     * different class from this application's own AccessDeniedException, and without this handler
+     * it would fall through to the catch-all below and be reported as a 500.
+     */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<GlobalApiRes<?>> handleSpringAccessDenied(
+            org.springframework.security.access.AccessDeniedException e) {
+        HttpStatus httpStatus = HttpStatus.FORBIDDEN;
+        log.warn("Access denied: {}", e.getMessage());
+        // Deliberately generic: the expression that failed would tell a caller which module/action
+        // exists and that they lack it.
+        return ResponseEntity.status(httpStatus)
+                .body(errorResponse(messageSource.get(Message.ACCESS_DENIED.getCode()), httpStatus));
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<GlobalApiRes<?>> handleMethodArgumentNotValid(MethodArgumentNotValidException e) {
         log.error(e.getMessage(), e);
