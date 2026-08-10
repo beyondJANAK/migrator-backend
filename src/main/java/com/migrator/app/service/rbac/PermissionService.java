@@ -6,7 +6,7 @@ import com.migrator.app.dto.res.rbac.PermissionGrant;
 import com.migrator.app.entity.rbac.UserRole;
 import com.migrator.app.enums.rbac.ModuleScope;
 import com.migrator.app.enums.rbac.PermissionAction;
-import com.migrator.app.repo.rbac.RolePermissionRepository;
+import com.migrator.app.mapper.rbac.PermissionMapper;
 import com.migrator.app.repo.rbac.UserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Single source of truth for "may this user do X". Every permission decision - the init payload the
@@ -43,7 +44,7 @@ public class PermissionService implements PermissionChecker {
     private static final String EMPTY_MARKER = "-";
 
     private final UserRoleRepository userRoleRepository;
-    private final RolePermissionRepository rolePermissionRepository;
+    private final PermissionMapper permissionMapper;
     private final StringRedisTemplate redisTemplate;
 
     /** Permissions on SYSTEM-scope modules (Dashboard, Users, Roles, Projects list, Audit). */
@@ -91,7 +92,8 @@ public class PermissionService implements PermissionChecker {
             return List.of();
         }
         ModuleScope scope = projectId == null ? ModuleScope.SYSTEM : ModuleScope.PROJECT;
-        return rolePermissionRepository.findGrants(roleIds, scope);
+        String roleIdList = roleIds.stream().map(String::valueOf).collect(Collectors.joining(VALUE_DELIMITER));
+        return permissionMapper.findGrants(roleIdList, scope.name());
     }
 
     /** Call after changing a single user's role assignments. */
@@ -139,16 +141,14 @@ public class PermissionService implements PermissionChecker {
         List<PermissionGrant> grants = resolveGrants(userId, projectId);
         Set<String> permissions = new LinkedHashSet<>();
         for (PermissionGrant grant : grants) {
-            permissions.add(permissionKey(grant.moduleCode(), grant.action()));
+            permissions.add(permissionKey(grant.getModuleCode(), grant.getAction()));
         }
         return permissions;
     }
 
     private List<Long> roleIdsFor(Long userId, Long projectId) {
-        List<UserRole> assignments = projectId == null
-                ? userRoleRepository.findSystemRoles(userId)
-                : userRoleRepository.findProjectRoles(userId, projectId);
-        return assignments.stream().map(UserRole::getRoleId).distinct().toList();
+        return userRoleRepository.findRoles(userId, projectId).stream()
+                .map(UserRole::getRoleId).distinct().toList();
     }
 
     private String cacheKey(Long userId, Long projectId) {

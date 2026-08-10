@@ -104,7 +104,7 @@ public class InitService {
     private List<ModuleRes> buildModules(ModuleScope scope, List<PermissionGrant> grants) {
         Map<String, Set<String>> actionsByModule = new LinkedHashMap<>();
         for (PermissionGrant grant : grants) {
-            actionsByModule.computeIfAbsent(grant.moduleCode(), k -> new TreeSet<>()).add(grant.action().name());
+            actionsByModule.computeIfAbsent(grant.getModuleCode(), k -> new TreeSet<>()).add(grant.getAction().name());
         }
         if (actionsByModule.isEmpty()) {
             return List.of();
