@@ -1,0 +1,183 @@
+package com.migrator.app.seed;
+
+import com.migrator.app.constants.ModuleCodes;
+import com.migrator.app.entity.account.User;
+import com.migrator.app.entity.rbac.AppModule;
+import com.migrator.app.entity.rbac.Role;
+import com.migrator.app.entity.rbac.RolePermission;
+import com.migrator.app.entity.rbac.UserRole;
+import com.migrator.app.enums.rbac.ModuleScope;
+import com.migrator.app.enums.rbac.PermissionAction;
+import com.migrator.app.repo.account.UserRepository;
+import com.migrator.app.repo.rbac.AppModuleRepository;
+import com.migrator.app.repo.rbac.RolePermissionRepository;
+import com.migrator.app.repo.rbac.RoleRepository;
+import com.migrator.app.repo.rbac.UserRoleRepository;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Seeds the module catalogue and the bootstrap administrator so the app is usable on a fresh
+ * database.
+ *
+ * <p>Modules are upserted by code every startup (new screens appear automatically as later slices
+ * add them). Roles and assignments are only created when missing - an admin's edits to grants are
+ * never overwritten by a restart.</p>
+ */
+@Slf4j
+@Component
+@Order(1)
+@RequiredArgsConstructor
+public class RbacSeeder implements CommandLineRunner {
+
+    private static final String ADMIN_USERNAME = "admin";
+    private static final String ADMIN_EMAIL = "admin@migrator.local";
+    private static final String ADMIN_DEFAULT_PASSWORD = "admin123";
+    private static final String ADMIN_ROLE_NAME = "Administrator";
+
+    private final AppModuleRepository appModuleRepository;
+    private final RoleRepository roleRepository;
+    private final RolePermissionRepository rolePermissionRepository;
+    private final UserRoleRepository userRoleRepository;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @Override
+    @Transactional
+    public void run(String... args) {
+        seedModules();
+        User admin = seedAdminUser();
+        Role adminRole = seedAdminRole();
+        seedAdminAssignment(admin, adminRole);
+    }
+
+    /**
+     * The screen catalogue. Order here is the sidebar order; codes must match
+     * {@link ModuleCodes} and the frontend's copy of them.
+     */
+    private void seedModules() {
+        List<AppModule> definitions = List.of(
+                module(ModuleCodes.DASHBOARD, "Dashboard", "/dashboard", "dashboard", ModuleScope.SYSTEM, 10),
+                module(ModuleCodes.PROJECTS, "Projects", "/projects", "folder", ModuleScope.SYSTEM, 20),
+                module(ModuleCodes.USERS, "Users", "/users", "users", ModuleScope.SYSTEM, 30),
+                module(ModuleCodes.ROLES, "Roles", "/roles", "shield", ModuleScope.SYSTEM, 40),
+                module(ModuleCodes.AUDIT_LOGS, "Audit Logs", "/audit-logs", "history", ModuleScope.SYSTEM, 50),
+
+                module(ModuleCodes.ENVIRONMENTS, "Environments", "/environments", "layers", ModuleScope.PROJECT, 10),
+                module(ModuleCodes.CONNECTIONS, "Connections", "/connections", "database", ModuleScope.PROJECT, 20),
+                module(ModuleCodes.MIGRATION_PROFILES, "Migration Profiles", "/profiles", "settings", ModuleScope.PROJECT, 30),
+                module(ModuleCodes.MIGRATIONS, "Migrations", "/migrations", "play", ModuleScope.PROJECT, 40),
+                module(ModuleCodes.EXCEL_IMPORT, "Excel Import", "/excel-import", "upload", ModuleScope.PROJECT, 50),
+                module(ModuleCodes.FAILED_RECORDS, "Failed Records", "/failed-records", "alert", ModuleScope.PROJECT, 60),
+                module(ModuleCodes.MIGRATION_HISTORY, "Migration History", "/history", "clock", ModuleScope.PROJECT, 70),
+                module(ModuleCodes.REPORTS, "Reports", "/reports", "chart", ModuleScope.PROJECT, 80));
+
+        for (AppModule definition : definitions) {
+            appModuleRepository.findByCode(definition.getCode()).ifPresentOrElse(existing -> {
+                // Refresh presentation fields so renamed/reordered screens propagate; never touch
+                // is_active, which an admin may have deliberately turned off.
+                existing.setName(definition.getName());
+                existing.setRoute(definition.getRoute());
+                existing.setIcon(definition.getIcon());
+                existing.setScope(definition.getScope());
+                existing.setParentCode(definition.getParentCode());
+                existing.setDisplayOrder(definition.getDisplayOrder());
+                appModuleRepository.save(existing);
+            }, () -> appModuleRepository.save(definition));
+        }
+    }
+
+    private User seedAdminUser() {
+        return userRepository.findByUsername(ADMIN_USERNAME).orElseGet(() -> {
+            User admin = User.builder()
+                    .username(ADMIN_USERNAME)
+                    .email(ADMIN_EMAIL)
+                    .passwordHash(passwordEncoder.encode(ADMIN_DEFAULT_PASSWORD))
+                    .build();
+            log.info("Seeded default admin user (username={}).", ADMIN_USERNAME);
+            return userRepository.save(admin);
+        });
+    }
+
+    /** Bootstrap role holding every action on every module; flagged system so it can't be deleted. */
+    private Role seedAdminRole() {
+        Role role = roleRepository.findByNameIgnoreCase(ADMIN_ROLE_NAME).orElseGet(() -> {
+            Role created = Role.builder()
+                    .name(ADMIN_ROLE_NAME)
+                    .description("Full access to every module. Seeded and protected.")
+                    .system(true)
+                    .build();
+            log.info("Seeded system role '{}'.", ADMIN_ROLE_NAME);
+            return roleRepository.save(created);
+        });
+
+        // Re-grant on every startup so modules added by later slices are covered automatically -
+        // otherwise the administrator silently lacks access to each new screen.
+        List<RolePermission> existing = rolePermissionRepository.findActiveByRole(role.getId());
+        List<AppModule> modules = appModuleRepository.findAllActive();
+        List<RolePermission> missing = new ArrayList<>();
+
+        for (AppModule module : modules) {
+            for (PermissionAction action : PermissionAction.values()) {
+                boolean alreadyGranted = existing.stream().anyMatch(
+                        rp -> rp.getModuleId().equals(module.getId()) && rp.getAction() == action);
+                if (!alreadyGranted) {
+                    missing.add(RolePermission.builder()
+                            .roleId(role.getId())
+                            .moduleId(module.getId())
+                            .action(action)
+                            .build());
+                }
+            }
+        }
+        if (!missing.isEmpty()) {
+            rolePermissionRepository.saveAll(missing);
+            log.info("Granted {} new permission(s) to system role '{}'.", missing.size(), ADMIN_ROLE_NAME);
+        }
+        return role;
+    }
+
+    /**
+     * Gives the bootstrap admin the role at system level (projectId null). Project-level
+     * assignments are made by an administrator per project once projects exist.
+     */
+    private void seedAdminAssignment(User admin, Role adminRole) {
+        boolean alreadyAssigned = userRoleRepository.findSystemRoles(admin.getId()).stream()
+                .anyMatch(ur -> ur.getRoleId().equals(adminRole.getId()));
+        if (alreadyAssigned) {
+            return;
+        }
+        userRoleRepository.save(UserRole.builder()
+                .userId(admin.getId())
+                .roleId(adminRole.getId())
+                .projectId(null)
+                .build());
+        log.info("Assigned system role '{}' to user '{}'.", ADMIN_ROLE_NAME, ADMIN_USERNAME);
+    }
+
+    private AppModule module(String code, String name, String route, String icon, ModuleScope scope, int order) {
+        return AppModule.builder()
+                .code(code)
+                .name(name)
+                .route(route)
+                .icon(icon)
+                .scope(scope)
+                .displayOrder(order)
+                .build();
+    }
+
+    /** Convenience for future grouped modules; kept alongside the seeder that would use it. */
+    @SuppressWarnings("unused")
+    private static List<PermissionAction> allActions() {
+        return Arrays.asList(PermissionAction.values());
+    }
+}

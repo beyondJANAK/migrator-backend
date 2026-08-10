@@ -8,7 +8,10 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      # 5433 on the host: this machine already runs a native Postgres on 5432. The container still
+      # listens on 5432 internally; only the host-side port differs. Override APP_DB_PORT if you
+      # would rather point the app at a different Postgres.
+      - "5433:5432"
     volumes:
       - migrator_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -35,8 +38,10 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      # 9010/9011 on the host: 9000/9001 are commonly taken (an SSH tunnel to a remote MinIO was
+      # occupying them on this machine). The container still serves 9000/9001 internally.
+      - "9010:9000"
+      - "9011:9001"
     volumes:
       - migrator_minio_data:/data
     healthcheck:

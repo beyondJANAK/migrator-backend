@@ -3,7 +3,9 @@ spring:
     name: migrator-backend
 
   datasource:
-    url: jdbc:postgresql://${APP_DB_HOST:localhost}:${APP_DB_PORT:5432}/${APP_DB_NAME:migrator_db}?ApplicationName=${spring.application.name}
+    # Port 5433 matches docker-compose, which maps the project's Postgres off 5432 to avoid
+    # clashing with a native Postgres already running on this machine.
+    url: jdbc:postgresql://${APP_DB_HOST:localhost}:${APP_DB_PORT:5433}/${APP_DB_NAME:migrator_db}?ApplicationName=${spring.application.name}
     username: ${APP_DB_USERNAME:postgres}
     password: ${APP_DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
@@ -47,7 +49,7 @@ app:
   encryption-key: ${APP_ENCRYPTION_KEY:dH2OlYtSYyV/6FojNd/m4qnJ949lds7ObmG+u1bpEyI=}
 
 minio:
-  url: ${MINIO_URL:http://localhost:9000}
+  url: ${MINIO_URL:http://localhost:9010}
   access-key: ${MINIO_ACCESS_KEY:minioadmin}
   secret-key: ${MINIO_SECRET_KEY:minioadmin}
   presigned-expiry-seconds: ${MINIO_PRESIGNED_EXPIRY_SECONDS:3600}
