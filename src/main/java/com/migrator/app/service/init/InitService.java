@@ -60,7 +60,7 @@ public class InitService {
         List<PermissionGrant> grants = permissionService.resolveGrants(userId, null);
         List<ModuleRes> modules = buildModules(ModuleScope.SYSTEM, grants);
 
-        List<Long> systemRoleIds = userRoleRepository.findSystemRoles(userId).stream()
+        List<Long> systemRoleIds = userRoleRepository.findRoles(userId, null).stream()
                 .map(UserRole::getRoleId).distinct().toList();
 
         return InitRes.builder()
@@ -80,7 +80,7 @@ public class InitService {
         LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Long userId = authenticatedUser.getId();
 
-        List<UserRole> assignments = userRoleRepository.findProjectRoles(userId, projectId);
+        List<UserRole> assignments = userRoleRepository.findRoles(userId, projectId);
         if (assignments.isEmpty()) {
             // No role in this project at all - don't leak that the project exists.
             throw new AccessDeniedException("You do not have access to this project.");
@@ -111,7 +111,7 @@ public class InitService {
         }
 
         List<ModuleRes> result = new ArrayList<>();
-        for (AppModule module : appModuleRepository.findActiveByScope(scope)) {
+        for (AppModule module : appModuleRepository.findActive(scope.name())) {
             Set<String> actions = actionsByModule.get(module.getCode());
             if (actions == null || actions.isEmpty()) {
                 continue;

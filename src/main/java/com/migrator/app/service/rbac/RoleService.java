@@ -52,7 +52,7 @@ public class RoleService {
     public Long saveRole(RoleReq req, String urn) {
         LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
-        roleRepository.findByNameIgnoreCase(req.getName()).ifPresent(existing -> {
+        roleRepository.findByName(req.getName()).ifPresent(existing -> {
             if (!existing.getId().equals(req.getId())) {
                 throw new ResourceAlreadyExistsException("A role with this name already exists.");
             }
@@ -73,7 +73,13 @@ public class RoleService {
         role.setDescription(req.getDescription());
         roleRepository.save(role);
 
-        replaceGrants(role.getId(), req.getPermissions());
+        // A system role always holds every permission - the seeder re-grants the full set on each
+        // startup, and its grants are not editable here. Without this, an administrator could strip
+        // their own role's permissions and lock every admin out of the app until a restart.
+        // Name and description remain editable.
+        if (!role.isSystem()) {
+            replaceGrants(role.getId(), req.getPermissions());
+        }
 
         // Grants changed - any user holding this role must re-resolve on their next request.
         permissionService.evictAll();
@@ -96,7 +102,7 @@ public class RoleService {
     /** Module catalogue for the permission matrix on the role screen. */
     public List<AppModuleRes> listModules(String urn) {
         LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return appModuleRepository.findAllActive().stream()
+        return appModuleRepository.findActive(null).stream()
                 .map(m -> AppModuleRes.builder()
                         .id(m.getId())
                         .code(m.getCode())
@@ -149,11 +155,7 @@ public class RoleService {
         }
 
         // Bulk delete first so it flushes before the re-inserts (BACKEND_PROJECT_PATTERN.md §25).
-        if (req.getProjectId() == null) {
-            userRoleRepository.deleteSystemRolesByUser(req.getUserId());
-        } else {
-            userRoleRepository.deleteByUserAndProject(req.getUserId(), req.getProjectId());
-        }
+        userRoleRepository.deleteByUserAndScope(req.getUserId(), req.getProjectId());
 
         List<UserRole> assignments = req.getRoleIds().stream().distinct()
                 .map(roleId -> UserRole.builder()

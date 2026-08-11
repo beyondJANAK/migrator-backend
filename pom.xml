@@ -18,8 +18,7 @@
 
     <properties>
         <java.version>21</java.version>
-        <mybatis.version>3.0.4</mybatis.version>
-        <pagehelper.version>2.1.0</pagehelper.version>
+        <mybatis-plus.version>3.5.9</mybatis-plus.version>
         <jjwt.version>0.13.0</jjwt.version>
         <minio.version>8.5.17</minio.version>
         <poi.version>5.5.1</poi.version>
@@ -49,18 +48,19 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-jpa</artifactId>
         </dependency>
+        <!-- MyBatis-Plus: brings MyBatis itself plus the Page<T>/PaginationInnerInterceptor
+             pagination model that PaginationRequest.getPagination() hands to mappers. -->
         <dependency>
-            <groupId>org.mybatis.spring.boot</groupId>
-            <artifactId>mybatis-spring-boot-starter</artifactId>
-            <version>${mybatis.version}</version>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+            <version>${mybatis-plus.version}</version>
         </dependency>
-        <!-- Pagination helper for MyBatis (plain mybatis-spring-boot-starter has no built-in
-             pagination interceptor; this is the current equivalent of the reference project's
-             mybatis-plus PaginationInnerInterceptor, targeting Postgres LIMIT/OFFSET). -->
+        <!-- Since 3.5.9 the SQL-parsing inner interceptors (PaginationInnerInterceptor among them)
+             ship separately from the core starter. -->
         <dependency>
-            <groupId>com.github.pagehelper</groupId>
-            <artifactId>pagehelper-spring-boot-starter</artifactId>
-            <version>${pagehelper.version}</version>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>${mybatis-plus.version}</version>
         </dependency>
 
         <!-- DB driver -->

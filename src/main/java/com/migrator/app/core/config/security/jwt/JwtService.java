@@ -71,8 +71,12 @@ public class JwtService {
 
     public String generateRefreshToken(Long userId, String username) {
         return Jwts.builder()
-                .subject(username)
+                // claims() first: it replaces the claim map, so setting id/subject before it would
+                // be discarded. Id is set symmetrically with the access token so both are readable
+                // the same way.
                 .claims(Map.of("userId", userId, "type", "refresh"))
+                .id(String.valueOf(userId))
+                .subject(username)
                 .issuer(issuer)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + refreshExpiryTime))

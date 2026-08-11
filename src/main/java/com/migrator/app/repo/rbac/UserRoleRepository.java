@@ -44,6 +44,11 @@ public interface UserRoleRepository extends GenericRepo<UserRole, Long> {
             delete from user_roles
             where user_id = ?1
               and ((cast(?2 as bigint) is null and project_id is null) or project_id = ?2)
-            """, nativeQuery = true)
+    """, nativeQuery = true)
     void deleteByUserAndScope(Long userId, Long projectId);
+
+    /** Every assignment across every scope - used when a user is deleted. */
+    @Modifying
+    @Query(value = "delete from user_roles where user_id = ?1", nativeQuery = true)
+    void deleteAllByUser(Long userId);
 }

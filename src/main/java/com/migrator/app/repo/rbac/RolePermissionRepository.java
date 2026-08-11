@@ -16,10 +16,10 @@ import java.util.List;
 @Repository
 public interface RolePermissionRepository extends GenericRepo<RolePermission, Long> {
 
-    @Query(value = "select * from role_permissions rp where rp.role_id = :roleId and rp.is_active = true", nativeQuery = true)
-    List<RolePermission> findActiveByRole(@Param("roleId") Long roleId);
+    @Query(value = "select * from role_permissions rp where rp.role_id = ?1 and rp.is_active = true", nativeQuery = true)
+    List<RolePermission> findActiveByRole(Long roleId);
 
     @Modifying
-    @Query(value = "delete from role_permissions where role_id = :roleId", nativeQuery = true)
-    void deleteByRoleId(@Param("roleId") Long roleId);
+    @Query(value = "delete from role_permissions where role_id = ?1", nativeQuery = true)
+    void deleteByRoleId(Long roleId);
 }

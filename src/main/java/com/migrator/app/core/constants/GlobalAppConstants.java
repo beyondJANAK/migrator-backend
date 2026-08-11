@@ -14,8 +14,8 @@ public class GlobalAppConstants {
      * as new public endpoints are added (BACKEND_PROJECT_PATTERN.md §22.2).
      */
     public static final String[] WHITELISTED_URLS = {
-            "/api/v1/auth/**",   // login/refresh/logout - no token exists yet at this point
-            "/ws/**",            // STOMP handshake - authenticated by its own mechanism later
+            "/api/v1/auth/**",
+            "/ws/**",
             "/actuator/**",
             "/error"
     };

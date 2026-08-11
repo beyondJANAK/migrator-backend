@@ -125,7 +125,7 @@ public class RbacSeeder implements CommandLineRunner {
         // Re-grant on every startup so modules added by later slices are covered automatically -
         // otherwise the administrator silently lacks access to each new screen.
         List<RolePermission> existing = rolePermissionRepository.findActiveByRole(role.getId());
-        List<AppModule> modules = appModuleRepository.findAllActive();
+        List<AppModule> modules = appModuleRepository.findActive(null);
         List<RolePermission> missing = new ArrayList<>();
 
         for (AppModule module : modules) {
@@ -153,7 +153,7 @@ public class RbacSeeder implements CommandLineRunner {
      * assignments are made by an administrator per project once projects exist.
      */
     private void seedAdminAssignment(User admin, Role adminRole) {
-        boolean alreadyAssigned = userRoleRepository.findSystemRoles(admin.getId()).stream()
+        boolean alreadyAssigned = userRoleRepository.findRoles(admin.getId(), null).stream()
                 .anyMatch(ur -> ur.getRoleId().equals(adminRole.getId()));
         if (alreadyAssigned) {
             return;
