@@ -17,12 +17,32 @@ public class ApiConstants extends GlobalApiConstants {
 
     public static class Init {
         public static final String INIT_URL = API_VERSION + "/init";
-        public static final String PROJECT = "/projects/{projectId}";
     }
 
     public static class User {
         public static final String USERS_URL = API_VERSION + "/users";
         public static final String RESET_PASSWORD = "/reset-password";
+    }
+
+    public static class Project {
+        public static final String PROJECTS_URL = API_VERSION + "/projects";
+        public static final String ARCHIVE = "/{id}/archive";
+        public static final String MEMBERS = "/{id}/members";
+        public static final String REMOVE_MEMBER = "/{id}/members/{userId}/remove";
+    }
+
+    /** Environments are always addressed inside their project - there is no global list. */
+    public static class Environment {
+        public static final String ENVIRONMENTS_URL = API_VERSION + "/projects/{projectId}/environments";
+        public static final String REORDER = "/reorder";
+    }
+
+    /** Connections live inside a project, and belong to one of its environments. */
+    public static class Connection {
+        public static final String CONNECTIONS_URL = API_VERSION + "/projects/{projectId}/connections";
+        public static final String TEST = "/test";
+        public static final String TABLES = "/{id}/tables";
+        public static final String COLUMNS = "/{id}/columns";
     }
 
     public static class Role {

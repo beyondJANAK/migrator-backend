@@ -45,9 +45,13 @@ public class RoleController extends BaseController {
         return ResponseEntity.ok(successResponse(roleService.listRoles(urn), Message.SUCCESS, "Roles fetched"));
     }
 
-    /** Module catalogue backing the permission matrix on the role form. */
+    /**
+     * Module catalogue backing the permission matrix. Also reachable with PROJECTS:UPDATE: granting
+     * a member access needs the PROJECT-scope module list, and that must not require handing the
+     * Roles screen out with it.
+     */
     @GetMapping(ApiConstants.Role.MODULES)
-    @PreAuthorize("hasPermission('ROLES', 'VIEW')")
+    @PreAuthorize("hasPermission('ROLES', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
     public ResponseEntity<GlobalApiRes<?>> listModules(
             @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(successResponse(roleService.listModules(urn), Message.SUCCESS, "Modules fetched"));

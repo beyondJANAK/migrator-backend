@@ -1,5 +1,6 @@
 package com.migrator.app.dto.res.init;
 
+import com.migrator.app.core.dto.res.DropdownRes;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -9,9 +10,11 @@ import lombok.Setter;
 import java.util.List;
 
 /**
- * Per-project bootstrap payload, returned by {@code GET /init/projects/{projectId}} when the user
- * opens a project. Scoped to one project so the payload stays small no matter how many projects a
- * user can reach.
+ * One project the current user may work in, with the environments their assignment reaches.
+ *
+ * <p>Carried inside {@link InitRes} rather than fetched per project. It can be: permissions are
+ * app-wide now, so a project contributes only its name and its environments - a handful of strings
+ * either way, whether the user is on one project or fifty.</p>
  */
 @Getter
 @Setter
@@ -20,11 +23,10 @@ import java.util.List;
 @NoArgsConstructor
 public class ProjectInitRes {
 
-    private Long projectId;
+    private Long id;
 
-    /** PROJECT-scope modules the user may see inside this project, with their actions. */
-    private List<ModuleRes> modules;
+    private String name;
 
-    /** Names of the roles the user holds in this project - display only. */
-    private List<String> roles;
+    /** Enabled environments this user may work in, in display order. */
+    private List<DropdownRes> environments;
 }

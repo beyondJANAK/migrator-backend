@@ -149,11 +149,12 @@ public class RbacSeeder implements CommandLineRunner {
     }
 
     /**
-     * Gives the bootstrap admin the role at system level (projectId null). Project-level
-     * assignments are made by an administrator per project once projects exist.
+     * Gives the bootstrap admin the role app-wide, which is what makes its PROJECT-scope grants
+     * apply in every project without the admin being enrolled in each one. Ordinary members get
+     * per-project permissions instead, granted on the project itself.
      */
     private void seedAdminAssignment(User admin, Role adminRole) {
-        boolean alreadyAssigned = userRoleRepository.findRoles(admin.getId(), null).stream()
+        boolean alreadyAssigned = userRoleRepository.findRoles(admin.getId()).stream()
                 .anyMatch(ur -> ur.getRoleId().equals(adminRole.getId()));
         if (alreadyAssigned) {
             return;
@@ -161,7 +162,6 @@ public class RbacSeeder implements CommandLineRunner {
         userRoleRepository.save(UserRole.builder()
                 .userId(admin.getId())
                 .roleId(adminRole.getId())
-                .projectId(null)
                 .build());
         log.info("Assigned system role '{}' to user '{}'.", ADMIN_ROLE_CODE, ADMIN_USERNAME);
     }

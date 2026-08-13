@@ -2,6 +2,7 @@ package com.migrator.app.service.account;
 
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.dto.res.PaginatedRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
@@ -16,12 +17,15 @@ import com.migrator.app.dto.res.account.UserRes;
 import com.migrator.app.entity.account.User;
 import com.migrator.app.mapper.account.UserMapper;
 import com.migrator.app.repo.account.UserRepository;
+import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.rbac.UserRoleRepository;
 import com.migrator.app.service.rbac.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 
 @Service
@@ -30,6 +34,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final UserRoleRepository userRoleRepository;
+    private final ProjectMemberRepository projectMemberRepository;
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
     private final PermissionService permissionService;
@@ -67,6 +72,12 @@ public class UserService {
                 userMapper.getUsers(req.getSearchValue(), req.getIsActive(), req.getPagination()));
     }
 
+    /** Active users as id/name pairs, for pickers such as project member assignment. */
+    public List<DropdownRes> getUserOptions(String urn) {
+        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        return userMapper.getUserOptions();
+    }
+
     /** Inactive users are reachable here so an admin can review or reactivate them. */
     public UserRes getUserById(Long id, String urn) {
         LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -97,6 +108,7 @@ public class UserService {
         EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
 
         userRoleRepository.deleteAllByUser(id);
+        projectMemberRepository.deleteAllByUser(id);
         userRepository.deletePermanentlyById(id);
         permissionService.evictUser(id);
         return true;

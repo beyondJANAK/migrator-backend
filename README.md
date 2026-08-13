@@ -1,7 +1,8 @@
 # migrator-backend
 
 Spring Boot modular monolith for the database migration platform (Postgres->Postgres and
-Excel->Postgres). This is Slice 0: foundation only (`common/` package, JWT login). See
+Excel->Postgres). Built in vertical slices; delivered so far: foundation + auth, user and role
+administration, project management, per-project environments, and database connections. See
 `Project_Requirement.md` and `BACKEND_PROJECT_PATTERN.md` in the `migrator/` docs folder for
 the full spec and architecture this project follows.
 
@@ -72,31 +73,77 @@ com.migrator.app/
 
 ## Roles and permissions
 
-Roles are **dynamic rows**, not an enum, and are assigned **per project**:
+Authorization answers two separate questions, and a project-scoped check is the **conjunction**
+of them.
 
 - `app_modules` - one row per frontend screen, with a `scope` of `SYSTEM` (Dashboard, Users,
   Roles, Projects, Audit Logs) or `PROJECT` (Environments, Connections, Profiles, Migrations,
   Excel Import, Failed Records, History, Reports). Seeded and kept up to date on startup.
-- `roles` + `role_permissions` - a role grants any of `VIEW / CREATE / UPDATE / DELETE` per module.
-- `user_roles` - assigns a role to a user, optionally scoped to one project. A null `project_id`
-  means a system-level assignment. This is what lets a user administer one project and be
-  read-only on another.
+- **What may they do?** Their **roles** say so (`roles` + `role_permissions` + `user_roles`), and
+  roles are app-wide. A role grants any of `VIEW / CREATE / UPDATE / DELETE` per module, edited
+  once on the Roles screen - never restated per project.
+- **Where does it apply?** Their **membership** says so (`project_members`). A user reaches a
+  project only if assigned to it, and only the environments that assignment covers: one row per
+  environment, or a single row with a null `environment_id` meaning the whole project, including
+  environments added later.
 
-The frontend learns what to render from two endpoints, split so neither grows with account size:
+Anyone holding `PROJECTS:VIEW` - whoever administers the set of projects - bypasses the membership
+half, since being enrolled by hand in every project to administer it would defeat the point.
+
+Keeping the two apart is the point: a permission is defined once instead of per project, and the
+project screen only ever asks who and where. It also means a role's abilities are the same in
+every project a user is on - "admin here, read-only there" is not expressible, by design.
+
+The frontend learns what to render from **one** endpoint:
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/v1/init` | current user, SYSTEM-scope modules with permissions, and a slim id/name list of accessible projects |
-| `GET /api/v1/init/projects/{projectId}` | PROJECT-scope modules with permissions for that one project |
+| `GET /api/v1/init` | current user, every module they hold an action on (both scopes), and every project they may work in with the environments they reach |
+
+It used to be split in two because permissions were resolved per project, so the payload grew with
+the number of projects. Now a project contributes only its name and environments, and a single call
+means the frontend never has a half-loaded picture of what the user may do.
+
+## Database connections
+
+`db_connections` rows belong to an **environment**, not to a project directly: "the CRM database in
+QA" and "the CRM database in Production" are different servers with different credentials, and a
+profile written against one has to be runnable against the other.
+
+- Passwords are AES-GCM encrypted (`core/crypto/CredentialEncryptionUtil`, key from
+  `APP_ENCRYPTION_KEY`), never logged, and never present in any response DTO. An update with a
+  blank password keeps the stored one - the client was never given it to send back.
+- `DynamicDataSourceService` owns connections to those user-supplied databases: a small cached
+  `HikariDataSource` per connection id, evicted whenever the row is edited, disabled or deleted so
+  a revoked credential cannot keep working from a warm pool. Ad-hoc tests bypass the cache.
+- Schema introspection (`/tables`, `/columns`) reads `information_schema` and `pg_class` over raw
+  JDBC. There are no entities to map - the destination schema is whatever the user built.
+- Deleting an environment or project hard-deletes its connections; leaving credentials behind
+  inside something nobody can see would be worse than losing the row.
 
 **The UI gating is only an affordance - the backend enforces independently.** Endpoints are
-annotated `@RequiresPermission(module = ..., action = ...)` and checked by `PermissionAspect`
-before the method runs; permissions resolve through `PermissionService` (Redis-cached per
-user+project, evicted immediately when roles or grants change).
+annotated `@PreAuthorize("hasPermission('MODULE', 'ACTION')")` (three-argument form
+`hasPermission(#projectId, 'MODULE', 'ACTION')` for PROJECT-scope modules) and checked by Spring
+method security via `AppPermissionEvaluator` before the method runs.
+
+An annotation only ever sees the **project** in the path, so anything targeting one environment's
+contents is additionally narrowed in the service - see `ConnectionService`, where every method
+checks `permissionService.canReachEnvironment(...)`. Without that, a member assigned to QA could
+read Production's credentials by naming its environment id.
+
+Resolution goes through `PermissionService`: the role half is Redis-cached per user (it no longer
+varies by project) and evicted immediately when roles or grants change; the membership half is a
+single indexed existence check.
 
 ## Notes
 
 - Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
   (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
   `SELECT audit_table('<table>');` line added.
+- `database/Slice3_ProjectAccess.sql` and `database/Slice4_ProjectMembers.sql` are one-time
+  hand-run cleanups for databases created before project membership moved out of `user_roles`, and
+  then out of per-project permissions. `ddl-auto` never drops anything, so both are needed on an
+  existing database - run them in order before starting the app on this code. Slice 4's script
+  cannot migrate the old per-project permissions (there is no role to guess), so re-check that
+  every migrated member holds a role with what they need.
 - `docker-compose down` (without `-v`) stops containers but keeps the named volumes.

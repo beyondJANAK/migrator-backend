@@ -15,16 +15,17 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Assigns a role to a user, optionally scoped to one project.
+ * Assigns an app-wide role to a user.
  *
- * <p>{@code projectId == null} means a <b>system-level</b> assignment: it grants that role's
- * {@code SYSTEM}-scope module permissions across the app (this is how an administrator gets the
- * Users/Roles screens). A non-null {@code projectId} grants that role's {@code PROJECT}-scope
- * permissions <b>inside that project only</b>, which is what makes a user able to be an admin on
- * one project and read-only on another.</p>
+ * <p>A role says what someone <b>is</b> across the whole installation - an administrator, an
+ * auditor - and its grants apply everywhere: SYSTEM-scope modules gate the app-level screens, and
+ * PROJECT-scope modules apply inside every project. That is what lets one administrator administer
+ * all projects without being enrolled in each by hand.</p>
  *
- * <p>No FK to {@code projects} yet - that table arrives in a later slice; the column is a plain id
- * until then.</p>
+ * <p>Project membership is <b>not</b> expressed here, and neither are per-project permissions. A
+ * role says what someone may do; {@link com.migrator.app.entity.project.ProjectMember} says which
+ * projects and environments that applies in. Keeping them apart means a permission is defined once
+ * rather than restated for every project.</p>
  */
 @Getter
 @Setter
@@ -45,8 +46,4 @@ public class UserRole extends AuditActiveEntity {
 
     @Column(name = "role_id", nullable = false)
     private Long roleId;
-
-    /** null = system-wide assignment; non-null = scoped to that project. */
-    @Column(name = "project_id")
-    private Long projectId;
 }

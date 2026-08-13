@@ -167,3 +167,10 @@ $$;
 
 -- Attach to every table that exists so far.
 SELECT audit_table('users');
+SELECT audit_table('roles');
+SELECT audit_table('role_permissions');
+SELECT audit_table('user_roles');
+SELECT audit_table('projects');
+SELECT audit_table('project_members');
+SELECT audit_table('environments');
+SELECT audit_table('db_connections');

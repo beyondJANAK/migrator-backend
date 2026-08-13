@@ -1,6 +1,5 @@
 package com.migrator.app.dto.res.init;
 
-import com.migrator.app.core.dto.res.DropdownRes;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -10,12 +9,13 @@ import lombok.Setter;
 import java.util.List;
 
 /**
- * Bootstrap payload for the app shell, returned by {@code GET /init}.
+ * The whole bootstrap payload, returned by {@code GET /init} - identity, every screen the user may
+ * see, and every project and environment they may work in.
  *
- * <p>Deliberately holds only SYSTEM-scope modules plus a slim id/name list of accessible projects.
- * Per-project permissions are <b>not</b> included - a user on many projects would otherwise pay for
- * all of them on every login. The frontend fetches {@code GET /init/projects/{id}} when a project is
- * actually opened, and caches it per project.</p>
+ * <p>One call rather than two. It used to be split because permissions were resolved per project,
+ * so the payload grew with the number of projects a user was on. Now that permissions come from
+ * app-wide roles and a project only contributes its name and environments, that no longer holds -
+ * and a single call means the frontend never has a half-loaded picture of what the user may do.</p>
  */
 @Getter
 @Setter
@@ -26,9 +26,9 @@ public class InitRes {
 
     private CurrentUserRes user;
 
-    /** SYSTEM-scope modules the user may see (Dashboard, Users, Roles, Projects, Audit Logs). */
+    /** Every module the user's roles grant something on, of either scope. */
     private List<ModuleRes> modules;
 
-    /** Projects this user holds any role in - id + name only. */
-    private List<DropdownRes> projects;
+    /** Projects the user may open, each with the environments their membership reaches. */
+    private List<ProjectInitRes> projects;
 }

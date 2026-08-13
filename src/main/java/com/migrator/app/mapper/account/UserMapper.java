@@ -1,10 +1,13 @@
 package com.migrator.app.mapper.account;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.account.UserRes;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
 
 @Mapper
 public interface UserMapper {
@@ -16,7 +19,7 @@ public interface UserMapper {
                    u.is_active                 as isActive,
                    string_agg(r.name, ',' order by r.name) as systemRoles
             from users u
-            left join user_roles ur on ur.user_id = u.id and ur.project_id is null and ur.is_active = true
+            left join user_roles ur on ur.user_id = u.id and ur.is_active = true
             left join roles r on r.id = ur.role_id and r.is_active = true
             where (#{searchValue} = '' or u.username ilike '%' || #{searchValue} || '%'
                                        or u.email ilike '%' || #{searchValue} || '%')
@@ -25,4 +28,13 @@ public interface UserMapper {
             order by u.username
             """)
     Page<UserRes> getUsers(@Param("searchValue") String searchValue, @Param("isActive") Boolean isActive, Page<UserRes> page);
+
+    /** Active users as id/name pairs, for pickers such as project member assignment. */
+    @Select("""
+            select u.id as id, u.username as name
+            from users u
+            where u.is_active = true
+            order by u.username
+            """)
+    List<DropdownRes> getUserOptions();
 }

@@ -1,6 +1,7 @@
 package com.migrator.app.service.rbac;
 
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
@@ -99,7 +100,10 @@ public class RoleService {
                 .toList();
     }
 
-    /** Module catalogue for the permission matrix on the role screen. */
+    /**
+     * Module catalogue for the permission matrix - on the role screen, and on the project access
+     * dialog, which renders the same grid over the PROJECT-scope rows.
+     */
     public List<AppModuleRes> listModules(String urn) {
         LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return appModuleRepository.findActive(null).stream()
@@ -141,9 +145,9 @@ public class RoleService {
     }
 
     /**
-     * Replaces a user's roles for one scope - system-level when {@code projectId} is null,
-     * otherwise inside that project only. Other projects' assignments are left alone, which is what
-     * makes "admin on project A, viewer on project B" expressible.
+     * Replaces a user's app-wide roles. A role describes what someone is across the installation;
+     * what they may do inside one project is granted separately, as permissions, by
+     * {@code ProjectService#saveMember}.
      */
     @Transactional
     public Long assignRoles(AssignRoleReq req, String urn) {
@@ -155,13 +159,12 @@ public class RoleService {
         }
 
         // Bulk delete first so it flushes before the re-inserts (BACKEND_PROJECT_PATTERN.md §25).
-        userRoleRepository.deleteByUserAndScope(req.getUserId(), req.getProjectId());
+        userRoleRepository.deleteAllByUser(req.getUserId());
 
         List<UserRole> assignments = req.getRoleIds().stream().distinct()
                 .map(roleId -> UserRole.builder()
                         .userId(req.getUserId())
                         .roleId(roleId)
-                        .projectId(req.getProjectId())
                         .build())
                 .toList();
         userRoleRepository.saveAll(assignments);

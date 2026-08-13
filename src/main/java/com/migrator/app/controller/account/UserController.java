@@ -42,6 +42,16 @@ public class UserController extends BaseController {
         return ResponseEntity.ok(successResponse(userService.listUsers(request.getData(), urn), Message.SUCCESS, "Users fetched"));
     }
 
+    /**
+     * Id/name pairs for pickers. Also reachable with PROJECTS:UPDATE, since assigning users to a
+     * project needs a user list without granting full access to the Users screen.
+     */
+    @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
+    @PreAuthorize("hasPermission('USERS', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
+    public ResponseEntity<GlobalApiRes<?>> userOptions(@RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(successResponse(userService.getUserOptions(urn), Message.SUCCESS, "Users fetched"));
+    }
+
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
     @PreAuthorize("hasPermission('USERS', 'VIEW')")
     public ResponseEntity<GlobalApiRes<?>> getUser(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {

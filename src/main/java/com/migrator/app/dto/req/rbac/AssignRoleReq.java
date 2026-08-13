@@ -8,10 +8,11 @@ import lombok.Setter;
 import java.util.List;
 
 /**
- * Replaces a user's role assignments for one scope.
+ * Replaces a user's app-wide role assignments. {@link #roleIds} is the complete desired set.
  *
- * <p>{@code projectId == null} targets their system-level roles; a project id targets their roles
- * in that project only, leaving every other project untouched.</p>
+ * <p>There is no project scope here by design: what a user may do inside a particular project is
+ * granted on that project, as permissions rather than roles
+ * ({@link com.migrator.app.dto.req.project.ProjectMemberReq}).</p>
  */
 @Getter
 @Setter
@@ -19,9 +20,6 @@ public class AssignRoleReq {
 
     @NotNull
     private Long userId;
-
-    /** null = system-level assignment. */
-    private Long projectId;
 
     @NotEmpty
     private List<Long> roleIds;

@@ -24,6 +24,12 @@ public class ModuleRes {
     private String route;
     private String icon;
     private String parentCode;
+
+    /**
+     * {@code SYSTEM} or {@code PROJECT}. The frontend needs it to know which screens are reached
+     * inside a project (and therefore also need a project and environment) and which stand alone.
+     */
+    private String scope;
     private int displayOrder;
 
     /** Action names held on this module, e.g. {@code ["VIEW", "CREATE"]}. */
