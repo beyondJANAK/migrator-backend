@@ -173,6 +173,17 @@ public class DynamicDataSourceService {
     }
 
     /**
+     * A pooled JDBC connection, for work a {@link JdbcTemplate} cannot express - the SQL console,
+     * where the statement is a string the user typed and may return rows, a count, or neither.
+     *
+     * <p>The caller owns it and must close it, which returns it to the pool rather than closing the
+     * socket.</p>
+     */
+    public Connection borrow(DbConnection connection) throws SQLException {
+        return dataSource(connection).getConnection();
+    }
+
+    /**
      * Drops a connection's pool. Must be called whenever the row is edited, disabled or deleted -
      * otherwise a revoked credential keeps working for as long as the pool stays warm.
      */

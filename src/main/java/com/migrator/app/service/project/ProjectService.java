@@ -23,6 +23,8 @@ import com.migrator.app.enums.project.ProjectStatus;
 import com.migrator.app.mapper.project.ProjectMapper;
 import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.connection.DbConnectionRepository;
+import com.migrator.app.repo.console.QueryHistoryRepository;
+import com.migrator.app.repo.console.QueryTabRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.project.ProjectRepository;
@@ -49,6 +51,8 @@ public class ProjectService {
     private final ProjectMemberRepository projectMemberRepository;
     private final EnvironmentRepository environmentRepository;
     private final DbConnectionRepository dbConnectionRepository;
+    private final QueryTabRepository queryTabRepository;
+    private final QueryHistoryRepository queryHistoryRepository;
     private final UserRepository userRepository;
     private final PermissionService permissionService;
     private final String className = this.getClass().getName();
@@ -115,6 +119,8 @@ public class ProjectService {
         EntityLookupUtil.findByIdOrThrow(projectRepository, id, "Project");
 
         projectMemberRepository.deleteAllByProject(id);
+        queryTabRepository.deleteAllByProject(id);
+        queryHistoryRepository.deleteAllByProject(id);
         dbConnectionRepository.deleteAllByProject(id);
         environmentRepository.deleteAllByProject(id);
         projectRepository.deleteById(id);

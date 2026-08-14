@@ -22,6 +22,12 @@ public final class ModuleCodes {
     // --- PROJECT scope: exists inside a project, permissions resolved per project ---
     public static final String ENVIRONMENTS = "ENVIRONMENTS";
     public static final String CONNECTIONS = "CONNECTIONS";
+    /**
+     * The SQL console. Its four actions are not the usual CRUD-on-a-screen: VIEW runs reads,
+     * CREATE runs INSERT and CREATE, UPDATE runs UPDATE and ALTER, DELETE runs DELETE, TRUNCATE
+     * and DROP. Granting VIEW alone is how you give someone a read-only console.
+     */
+    public static final String SQL_CONSOLE = "SQL_CONSOLE";
     public static final String MIGRATION_PROFILES = "MIGRATION_PROFILES";
     public static final String MIGRATIONS = "MIGRATIONS";
     public static final String EXCEL_IMPORT = "EXCEL_IMPORT";

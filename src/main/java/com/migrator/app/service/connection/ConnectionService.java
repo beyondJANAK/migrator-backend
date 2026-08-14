@@ -213,6 +213,17 @@ public class ConnectionService {
         return connection;
     }
 
+    /**
+     * The one way to get a connection that is safe to actually dial: it exists, it belongs to this
+     * project, the caller's assignment reaches its environment, and it is not disabled. Callers
+     * that open a socket to a user's database - introspection here, the SQL console, the migration
+     * engine - all come through this rather than loading the row themselves, so the four checks
+     * cannot be forgotten in one place and remembered in another.
+     */
+    public DbConnection requireUsableConnection(Long projectId, Long id) {
+        return loadEnabledInProject(projectId, id);
+    }
+
     /** Introspection needs a usable connection, so a disabled one is refused rather than dialled. */
     private DbConnection loadEnabledInProject(Long projectId, Long id) {
         DbConnection connection = loadInProject(projectId, id);

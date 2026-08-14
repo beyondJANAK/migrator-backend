@@ -45,6 +45,15 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String COLUMNS = "/{id}/columns";
     }
 
+    /** The SQL console runs against one of the project's connections, so it lives inside it too. */
+    public static class Console {
+        public static final String CONSOLE_URL = API_VERSION + "/projects/{projectId}/console";
+        public static final String EXECUTE = "/execute";
+        public static final String TABS = "/tabs";
+        public static final String DELETE_TAB = "/tabs/{id}/delete";
+        public static final String HISTORY = "/history";
+    }
+
     public static class Role {
         public static final String ROLES_URL = API_VERSION + "/roles";
         public static final String LIST = "/list";

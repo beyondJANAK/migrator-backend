@@ -121,6 +121,47 @@ profile written against one has to be runnable against the other.
 - Deleting an environment or project hard-deletes its connections; leaving credentials behind
   inside something nobody can see would be worse than losing the row.
 
+A single environment holds as many connections as it needs - uniqueness is `(environment_id, code)`,
+so Production can carry `CRM_DB`, `BILLING_DB` and `ARCHIVE_DB` side by side.
+
+## SQL console
+
+Ad-hoc SQL against any connection in a project (`controller/console`, `service/console`). This is
+the one place where a user's text reaches a database unparameterised, so the design starts from
+what constrains it.
+
+- **Which database.** Only through `ConnectionService.requireUsableConnection`, the same gate
+  introspection uses: in this project, in an environment the caller is assigned to, and enabled.
+  The console can never reach a database its user could not already see on the connections screen.
+- **Which statements.** `SqlStatementAnalyzer` splits the script - tracking string literals, quoted
+  identifiers, nested block comments and dollar-quoted function bodies, so a semicolon inside any
+  of them is not a boundary - and classifies each statement. The kind decides the permission:
+  `SQL_CONSOLE:VIEW` runs reads, `CREATE` runs INSERT/CREATE, `UPDATE` runs UPDATE/ALTER, `DELETE`
+  runs DELETE/TRUNCATE/DROP. **Granting VIEW alone is a read-only console.** Anything unrecognised
+  (including MERGE, GRANT, VACUUM) maps to the *most* privileged action, never the least. The whole
+  script is refused if any statement in it is not allowed - a partly executed script is worse than
+  a rejected one.
+- **Which are worth stopping for.** An UPDATE or DELETE with no WHERE *at bracket depth zero* - a
+  WHERE inside a subquery narrows the subquery, not the rows being written - plus every TRUNCATE,
+  DROP and unrecognised statement, come back as a refusal listing what each one would do. Only a
+  second request carrying `confirmed: true` runs them. The editor draws the same warnings, but the
+  client-side check is a courtesy; this flag is the control.
+- **What it can cost.** Reads are capped (default 200 rows, ceiling 5000) and read one row past the
+  limit so "truncated" is a fact rather than a guess; every statement gets a 30s query timeout.
+- Statements run sequentially on one pooled connection with autocommit on, so an explicit `BEGIN`
+  behaves as it would in any other client. A failure abandons the rest and the response reports how
+  far it got - the statements before it have already committed.
+- `query_tabs` holds each user's editor tabs and their text, private to them, so a half-written
+  query survives a restart, a different machine and a cleared cache. Tabs are scoped to the
+  **project**, not to a connection, and each one stores the connection it runs against - so the
+  same query can be run against dev and then prod without being rewritten, and the tab bar labels
+  every tab with its own connection so which database is being hit is never inferred from the
+  toolbar.
+- `query_history` records every statement per user, successes and failures alike - an attempted
+  DROP is exactly as interesting as a successful one. It is written and served
+  (`POST /console/history`) but has **no UI**: the console screen deliberately has no history
+  button, and the natural home for this data is the Audit Trail screen in slice 15.
+
 **The UI gating is only an affordance - the backend enforces independently.** Endpoints are
 annotated `@PreAuthorize("hasPermission('MODULE', 'ACTION')")` (three-argument form
 `hasPermission(#projectId, 'MODULE', 'ACTION')` for PROJECT-scope modules) and checked by Spring

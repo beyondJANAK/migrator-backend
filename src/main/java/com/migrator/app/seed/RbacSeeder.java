@@ -75,6 +75,7 @@ public class RbacSeeder implements CommandLineRunner {
 
                 module(ModuleCodes.ENVIRONMENTS, "Environments", "/environments", "layers", ModuleScope.PROJECT, 10),
                 module(ModuleCodes.CONNECTIONS, "Connections", "/connections", "database", ModuleScope.PROJECT, 20),
+                module(ModuleCodes.SQL_CONSOLE, "SQL Console", "/console", "terminal", ModuleScope.PROJECT, 25),
                 module(ModuleCodes.MIGRATION_PROFILES, "Migration Profiles", "/profiles", "settings", ModuleScope.PROJECT, 30),
                 module(ModuleCodes.MIGRATIONS, "Migrations", "/migrations", "play", ModuleScope.PROJECT, 40),
                 module(ModuleCodes.EXCEL_IMPORT, "Excel Import", "/excel-import", "upload", ModuleScope.PROJECT, 50),
