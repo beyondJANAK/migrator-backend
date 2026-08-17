@@ -19,7 +19,6 @@ import com.migrator.app.mapper.account.UserMapper;
 import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.rbac.UserRoleRepository;
-import com.migrator.app.service.rbac.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;

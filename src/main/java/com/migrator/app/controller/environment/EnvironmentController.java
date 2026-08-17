@@ -37,22 +37,21 @@ public class EnvironmentController extends BaseController {
     @PostMapping
     @PreAuthorize("(#request.data.id == null and hasPermission(#projectId, 'ENVIRONMENTS', 'CREATE'))"
             + " or (#request.data.id != null and hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE'))")
-    public ResponseEntity<GlobalApiRes<?>> saveEnvironment(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<EnvironmentReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.saveEnvironment(projectId, request.getData(), urn), Message.SAVE, "Environment"));
+    public ResponseEntity<GlobalApiRes<?>> saveEnvironment(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.saveEnvironment(projectId, request.getData(), urn),
+                        Message.SAVE, "Environment"));
     }
 
     /** A project's environments are a small, ordered set, so this is a plain list, not a page. */
     @GetMapping
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listEnvironments(
-            @PathVariable Long projectId,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.listEnvironments(projectId, urn), Message.SUCCESS, "Environments fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listEnvironments(@PathVariable Long projectId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.listEnvironments(projectId, urn),
+                        Message.SUCCESS, "Environments fetched"));
     }
 
     /**
@@ -62,52 +61,47 @@ public class EnvironmentController extends BaseController {
      */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> environmentOptions(
-            @PathVariable Long projectId,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.listEnvironmentOptions(projectId, urn), Message.SUCCESS, "Environments fetched"));
+    public ResponseEntity<GlobalApiRes<?>> environmentOptions(@PathVariable Long projectId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.listEnvironmentOptions(projectId, urn),
+                        Message.SUCCESS, "Environments fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> getEnvironment(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.getEnvironmentById(projectId, id, urn), Message.SUCCESS, "Environment fetched"));
+    public ResponseEntity<GlobalApiRes<?>> getEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.getEnvironmentById(projectId, id, urn),
+                        Message.SUCCESS, "Environment fetched"));
     }
 
     /** Enable / disable - reversible, and not a delete. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> toggleEnvironment(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.toggleEnvironment(projectId, id, urn), Message.UPDATE, "Environment status"));
+    public ResponseEntity<GlobalApiRes<?>> toggleEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.toggleEnvironment(projectId, id, urn),
+                        Message.UPDATE, "Environment status"));
     }
 
     @PostMapping(ApiConstants.Environment.REORDER)
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> reorderEnvironments(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<EnvironmentOrderReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.reorderEnvironments(projectId, request.getData(), urn),
-                Message.UPDATE, "Environment order"));
+    public ResponseEntity<GlobalApiRes<?>> reorderEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentOrderReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.reorderEnvironments(projectId, request.getData(), urn),
+                        Message.UPDATE, "Environment order"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
     @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'DELETE')")
-    public ResponseEntity<GlobalApiRes<?>> deleteEnvironment(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                environmentService.deleteEnvironment(projectId, id, urn), Message.DELETED, "Environment"));
+    public ResponseEntity<GlobalApiRes<?>> deleteEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.deleteEnvironment(projectId, id, urn),
+                        Message.DELETED, "Environment"));
     }
 }

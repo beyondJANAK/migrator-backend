@@ -1,4 +1,4 @@
-package com.migrator.app.service.rbac;
+package com.migrator.app.service.account;
 
 import com.migrator.app.constants.ModuleCodes;
 import com.migrator.app.core.exception.AccessDeniedException;

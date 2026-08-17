@@ -33,13 +33,19 @@ public class UserController extends BaseController {
     @PostMapping
     @PreAuthorize("(#request.data.id == null and hasPermission('USERS', 'CREATE'))" + " or (#request.data.id != null and hasPermission('USERS', 'UPDATE'))")
     public ResponseEntity<GlobalApiRes<?>> saveUser(@Valid @RequestBody GlobalApiReq<UserReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.saveUser(request.getData(), urn), Message.SAVE, "User"));
+        return ResponseEntity.ok(
+                successResponse(
+                        userService.saveUser(request.getData(), urn),
+                        Message.SAVE, "User"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @PreAuthorize("hasPermission('USERS', 'VIEW')")
     public ResponseEntity<GlobalApiRes<?>> listUsers(@Valid @RequestBody GlobalApiReq<UserFilterReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.listUsers(request.getData(), urn), Message.SUCCESS, "Users fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        userService.listUsers(request.getData(), urn),
+                        Message.SUCCESS, "Users fetched"));
     }
 
     /**
@@ -49,31 +55,44 @@ public class UserController extends BaseController {
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
     @PreAuthorize("hasPermission('USERS', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
     public ResponseEntity<GlobalApiRes<?>> userOptions(@RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.getUserOptions(urn), Message.SUCCESS, "Users fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        userService.getUserOptions(urn),
+                        Message.SUCCESS, "Users fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
     @PreAuthorize("hasPermission('USERS', 'VIEW')")
     public ResponseEntity<GlobalApiRes<?>> getUser(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.getUserById(id, urn), Message.SUCCESS, "User fetched"));
+        return ResponseEntity.ok(
+                successResponse(userService.getUserById(id, urn),
+                        Message.SUCCESS, "User fetched"));
     }
 
     /** Activate / deactivate. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
     @PreAuthorize("hasPermission('USERS', 'UPDATE')")
     public ResponseEntity<GlobalApiRes<?>> toggleUser(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.toggleUser(id, urn), Message.UPDATE, "User status"));
+        return ResponseEntity.ok(
+                successResponse(userService.toggleUser(id, urn),
+                        Message.UPDATE, "User status"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
     @PreAuthorize("hasPermission('USERS', 'DELETE')")
     public ResponseEntity<GlobalApiRes<?>> deleteUser(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.deleteUser(id, urn), Message.DELETED, "User"));
+        return ResponseEntity.ok(
+                successResponse(
+                        userService.deleteUser(id, urn),
+                        Message.DELETED, "User"));
     }
 
     @PostMapping(ApiConstants.User.RESET_PASSWORD)
     @PreAuthorize("hasPermission('USERS', 'UPDATE')")
     public ResponseEntity<GlobalApiRes<?>> resetPassword(@Valid @RequestBody GlobalApiReq<ResetPasswordReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(userService.resetPassword(request.getData(), urn), Message.UPDATE, "Password"));
+        return ResponseEntity.ok(
+                successResponse(
+                        userService.resetPassword(request.getData(), urn),
+                        Message.UPDATE, "Password"));
     }
 }

@@ -75,26 +75,51 @@ public class SqlStatementAnalyzer {
 
         List<ParsedStatement> statements = new ArrayList<>();
         List<Token> current = new ArrayList<>();
+        // Where the statement being collected begins in the source. Tracked here rather than taken
+        // from the first token because the boundaries are the semicolons, not the words: see
+        // addStatement for why the difference matters.
+        int from = 0;
+
         for (Token token : tokenize(script)) {
             if (";".equals(token.word())) {
-                addStatement(statements, script, current);
+                addStatement(statements, script, from, token.start(), current);
                 current = new ArrayList<>();
+                from = token.end();
             } else {
                 current.add(token);
             }
         }
         // A trailing statement without its semicolon - the common case for a single query.
-        addStatement(statements, script, current);
+        addStatement(statements, script, from, script.length(), current);
         return statements;
     }
 
-    private void addStatement(List<ParsedStatement> statements, String script, List<Token> tokens) {
+    /**
+     * Records one statement, its text taken as the whole span between the semicolons that bound it.
+     *
+     * <p>The span is deliberately <b>not</b> derived from the first and last token. Only bare words
+     * and semicolons are tokenised - brackets, operators, numbers and string literals produce no
+     * token at all, because none of them affect which permission a statement needs. Ending the
+     * statement at the last word would therefore silently cut off whatever followed it:
+     * {@code CREATE TABLE t (...)} would lose its closing bracket, {@code WHERE name = 'bob'} would
+     * lose the value it compares against, and {@code SELECT 1} would come out as {@code SELECT}.
+     * The database would then reject text the user never wrote.</p>
+     *
+     * <p>Taking the source span instead also means the user sees back exactly what they wrote -
+     * their spacing, their casing, their inline comments.</p>
+     *
+     * <p>A fragment with no tokens is nothing but whitespace and comments; it is dropped rather
+     * than sent, so a script of nothing but notes analyzes to an empty list.</p>
+     */
+    private void addStatement(List<ParsedStatement> statements, String script,
+                              int from, int to, List<Token> tokens) {
         if (tokens.isEmpty()) {
             return;
         }
-        // Sliced from the source rather than rebuilt from tokens, so the user sees back exactly
-        // what they wrote - their spacing, their casing, their inline comments.
-        String sql = script.substring(tokens.getFirst().start(), tokens.getLast().end()).trim();
+        String sql = script.substring(from, to).trim();
+        if (sql.isEmpty()) {
+            return;
+        }
         StatementKind kind = classify(tokens);
         statements.add(new ParsedStatement(statements.size(), sql, kind, isUnguarded(kind, tokens)));
     }

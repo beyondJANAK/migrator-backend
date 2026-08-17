@@ -1,7 +1,6 @@
-package com.migrator.app.service.rbac;
+package com.migrator.app.service.account;
 
 import com.migrator.app.core.constants.GlobalAppConstants;
-import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;

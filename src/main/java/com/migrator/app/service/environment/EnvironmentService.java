@@ -18,7 +18,7 @@ import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.connection.ConnectionService;
-import com.migrator.app.service.rbac.PermissionService;
+import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

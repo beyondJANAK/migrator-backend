@@ -1,6 +1,5 @@
 package com.migrator.app.service.connection;
 
-import com.migrator.app.constants.ModuleCodes;
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.crypto.CredentialEncryptionUtil;
@@ -23,12 +22,11 @@ import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.connection.SchemaTableRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.environment.Environment;
-import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.mapper.connection.ConnectionMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.rbac.PermissionService;
+import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -222,6 +220,17 @@ public class ConnectionService {
      */
     public DbConnection requireUsableConnection(Long projectId, Long id) {
         return loadEnabledInProject(projectId, id);
+    }
+
+    /**
+     * The same checks minus the enabled one, for callers that only need to <b>name</b> a
+     * connection rather than dial it - a migration profile being configured, most of all. A
+     * disabled connection is still a legitimate thing to write a profile against; it just cannot
+     * be introspected or run until someone turns it back on, and those callers use
+     * {@link #requireUsableConnection} instead.
+     */
+    public DbConnection requireReachableConnection(Long projectId, Long id) {
+        return loadInProject(projectId, id);
     }
 
     /** Introspection needs a usable connection, so a disabled one is refused rather than dialled. */

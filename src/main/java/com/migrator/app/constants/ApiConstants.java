@@ -54,6 +54,25 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String HISTORY = "/history";
     }
 
+    /**
+     * Migration profiles, and the table/column mappings nested inside them. The schema endpoints
+     * are deliberately re-exposed here rather than borrowed from {@link Connection}: building a
+     * profile must not require holding CONNECTIONS:VIEW.
+     */
+    public static class Profile {
+        public static final String PROFILES_URL = API_VERSION + "/projects/{projectId}/profiles";
+        public static final String DUPLICATE = "/{id}/duplicate";
+        public static final String SOURCE_TABLES = "/{id}/source-tables";
+        public static final String SOURCE_COLUMNS = "/{id}/source-columns";
+        public static final String DESTINATION_TABLES = "/{id}/destination-tables";
+        public static final String DESTINATION_COLUMNS = "/{id}/destination-columns";
+        public static final String TABLE_MAPPINGS = "/{id}/tables";
+        public static final String SUGGEST_TABLE_MAPPINGS = "/{id}/tables/suggest";
+        public static final String DELETE_TABLE_MAPPING = "/{id}/tables/{tableMappingId}/delete";
+        public static final String COLUMN_MAPPINGS = "/{id}/tables/{tableMappingId}/columns";
+        public static final String SUGGEST_COLUMN_MAPPINGS = "/{id}/tables/{tableMappingId}/columns/suggest";
+    }
+
     public static class Role {
         public static final String ROLES_URL = API_VERSION + "/roles";
         public static final String LIST = "/list";

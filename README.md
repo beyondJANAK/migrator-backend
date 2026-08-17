@@ -2,7 +2,9 @@
 
 Spring Boot modular monolith for the database migration platform (Postgres->Postgres and
 Excel->Postgres). Built in vertical slices; delivered so far: foundation + auth, user and role
-administration, project management, per-project environments, and database connections. See
+administration, project management, per-project environments, database connections, the SQL
+console, and migration profiles - table and column mapping, primary key handling,
+transformations, validation and foreign-key lookups. See
 `Project_Requirement.md` and `BACKEND_PROJECT_PATTERN.md` in the `migrator/` docs folder for
 the full spec and architecture this project follows.
 
@@ -162,6 +164,85 @@ what constrains it.
   (`POST /console/history`) but has **no UI**: the console screen deliberately has no history
   button, and the natural home for this data is the Audit Trail screen in slice 15.
 
+## Migration profiles
+
+A profile (`controller/profile`, `service/profile`) is a reusable configuration: which database
+feeds which, which tables and columns line up, and how a run is paced (§5, §8, §9, §24).
+
+- `migration_profiles` names two **connections**, so a profile is inherently tied to the pair of
+  environments those live in. Reusing one across environments is a duplicate-and-repoint, not a
+  hidden late binding - a profile that silently followed whichever environment the user was in
+  would make "run this against Production" a guess rather than a decision. Changing either
+  connection on a saved profile **clears its mappings** and returns it to draft; a mapping kept
+  against a different database would describe a schema that may not exist while still looking
+  configured.
+- Status is `DRAFT / ACTIVE / INACTIVE` rather than a boolean: "never finished" and "deliberately
+  retired" are different situations, and only ACTIVE may be run. Activation is refused with the
+  reasons - no included tables, an included table with no columns mapped, a deleted connection -
+  computed from the mappings on every read rather than stored, so the answer cannot go stale.
+- `profile_table_mappings` pairs source and destination tables. `included = false` is §8's "Ignore
+  Tables" and "Include Only Selected" seen from two sides: the row and its column work survive
+  while a run skips it. The stored `execution_order` is the user's stated order; slice 8's
+  `TableOrderResolver` will still reorder by foreign-key dependency at run time.
+- `profile_column_mappings` is keyed by the **destination** column, because that is the side that
+  must come out complete - every non-nullable column needs an answer, while an unwanted source
+  column simply has no row. It is also what makes §9's merge and split expressible without a second
+  table: a merge is one row naming several sources, a split is several rows naming one source with
+  different part indexes. `mapping_type` decides which optional fields are read; the others are
+  kept rather than cleared, so trying Constant and switching back loses nothing.
+- Both mappings are saved as a **whole list**. Rows carrying an id are updated in place - which is
+  what preserves a table's column mappings - rows without one are created, and anything absent is
+  deleted. Pairings that are added, reordered and dropped have no sensible per-row save, and a
+  half-applied batch would leave the profile in a state nobody chose. The UI edits a working copy
+  and posts the whole list, which is also why both mapping screens have an explicit save.
+- The mapping UI is a **two-pane canvas** - both schemas listed in full, curves drawn between them -
+  rather than a grid of paired dropdowns. The list of pairs was never the hard part; what a grid
+  cannot show is what is *left over*, and an unfed destination column is exactly the row a
+  pair-per-row grid does not contain. It also gives fan-out and fan-in a picture, which matters for
+  the shapes in `docs/RELATIONSHIPS.md`.
+- **Auto-mapping never writes** (§8, §9, §25). `NameMatcher` normalises case, separators, noise
+  prefixes and plurals, then scores by edit distance; `MappingService` assigns best-score-first
+  across the whole grid rather than row by row, so `customer_id` cannot claim the `id` column a
+  later row needed. The result is a proposal with a confidence, and only what the client posts back
+  becomes the profile - a guess that saved itself would afterwards be indistinguishable from a
+  decision the user made.
+- `TypeCompatibility` flags a source and destination type in different families. It is a **warning,
+  never a gate**: Postgres accepts far more than a type-name comparison predicts, and the dry run
+  in slice 7 is what answers "does this actually work" against real values.
+### Rules on a mapping (§10-§13)
+
+- **Primary key handling (§10)** lives on the table mapping: `write_mode` is one of INSERT,
+  INSERT_WITH_IDS, UPDATE or UPSERT. UPDATE and UPSERT are **refused without `key_columns`** rather
+  than defaulting to the primary key - a table keyed on something the source does not carry would
+  match nothing, or worse match a column that happens to be named `id` and rewrite the wrong rows.
+  There is no safe guess, so the profile has to say. `reset_sequence` exists because a serial's
+  sequence does not advance when a value is supplied explicitly, so the first ordinary insert after
+  an insert-with-ids collides with a migrated row.
+- **Foreign keys (§11)** are a sixth column mapping type, `LOOKUP`, completed by one
+  `profile_lookup_rules` row: which destination table to search, which column to match on (any
+  unique one, not only the key), which to bring back. All five of the spec's missing-value actions
+  are supported, and `CREATE_MISSING` is never the default - it writes rows nobody asked for.
+- **Transformations (§12)** are an ordered pipeline of `profile_transformations` rows, each step
+  receiving what the previous produced, so the order is configuration and not an implementation
+  detail. Merge, split and default-value are deliberately *not* steps: they are properties of where
+  the value comes from and already live on the column mapping, and having them in two places would
+  mean two answers to one question. Every step carries at most two arguments in the same two
+  generic fields, documented per type on `TransformationType`.
+- **Validation (§13)** runs on the **transformed** value, not the raw source - the question is
+  whether what would actually be written is acceptable, and a rule against the raw value would fail
+  rows the transformations were about to fix. Each rule has a `severity`, which is what makes a dry
+  run worth running twice: add a rule as a WARNING to learn how much data breaks it, promote it to
+  ERROR once that is known. Table-scoped checks - duplicate rows, foreign keys - sit on the table
+  mapping, where the key columns that define them already are.
+- All three travel **nested inside the column mapping** and are saved in the same request and
+  transaction. Separate endpoints would allow a column to be stored as a LOOKUP with no rule to
+  resolve it: a profile that passes validation and cannot run.
+
+- The schema endpoints (`/source-tables`, `/destination-columns`, …) are the profile's own rather
+  than the connections API's. Building a profile must not require holding `CONNECTIONS:VIEW`, and a
+  mapping screen that cannot list the tables it maps is not a screen. They read through the same
+  guarded `ConnectionService`.
+
 **The UI gating is only an affordance - the backend enforces independently.** Endpoints are
 annotated `@PreAuthorize("hasPermission('MODULE', 'ACTION')")` (three-argument form
 `hasPermission(#projectId, 'MODULE', 'ACTION')` for PROJECT-scope modules) and checked by Spring
@@ -178,13 +259,33 @@ single indexed existence check.
 
 ## Notes
 
+- A profile currently maps **one source table to one destination table** at a time. That covers
+  most migrations, and splitting a table across several destinations already works as several
+  mappings sharing a source. What it does not yet cover is merging two sources into one
+  destination *row*, many-to-many links built from denormalized columns, and the case that drives
+  the whole design - source and destination primary keys of different types, where
+  `INSERT_WITH_IDS` cannot apply and foreign keys have to be resolved from business keys through a
+  run-scoped identity map. `docs/RELATIONSHIPS.md` is the design of record for that; it is planned
+  as slices 6.5-8 and none of it is built.
 - Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
   (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
   `SELECT audit_table('<table>');` line added.
+- `database/Slice6_ProfileRules.sql` is a one-time script for databases that already hold slice 5
+  profiles: slice 6 adds NOT NULL columns to `profile_table_mappings`, and `ddl-auto` emits a plain
+  `ALTER TABLE ADD COLUMN ... not null`, which Postgres rejects on a table with rows. The script
+  adds them with defaults first, so the ALTER succeeds and Hibernate then finds them present. It is
+  idempotent, and unnecessary but harmless on an empty database.
 - `database/Slice3_ProjectAccess.sql` and `database/Slice4_ProjectMembers.sql` are one-time
   hand-run cleanups for databases created before project membership moved out of `user_roles`, and
   then out of per-project permissions. `ddl-auto` never drops anything, so both are needed on an
   existing database - run them in order before starting the app on this code. Slice 4's script
   cannot migrate the old per-project permissions (there is no role to guess), so re-check that
   every migrated member holds a role with what they need.
+- **PostgreSQL is the only vendor supported today, and that is temporary.** Support for other
+  popular SQL databases is planned, so the Postgres specifics are kept behind as few seams as
+  possible rather than scattered: connection handling and `DynamicDataSourceService`, the
+  `information_schema`/`pg_class` introspection, `SqlStatementAnalyzer`'s lexer, and
+  `service/profile/TypeCompatibility`'s type-name table. Adding a vendor should mean a column on
+  `db_connections` plus a dialect strategy, not a rewrite - avoid choices that would prevent that,
+  and say so in a comment wherever a Postgres assumption is made.
 - `docker-compose down` (without `-v`) stops containers but keeps the named volumes.

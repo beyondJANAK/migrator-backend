@@ -45,53 +45,48 @@ public class QueryConsoleController extends BaseController {
      */
     @PostMapping(ApiConstants.Console.EXECUTE)
     @PreAuthorize("hasPermission(#projectId, 'SQL_CONSOLE', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> execute(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<QueryExecReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                queryConsoleService.execute(projectId, request.getData(), urn), Message.SUCCESS, "Query executed"));
+    public ResponseEntity<GlobalApiRes<?>> execute(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryExecReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryConsoleService.execute(projectId, request.getData(), urn),
+                        Message.SUCCESS, "Query executed"));
     }
 
     @GetMapping(ApiConstants.Console.TABS)
     @PreAuthorize("hasPermission(#projectId, 'SQL_CONSOLE', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listTabs(
-            @PathVariable Long projectId,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                queryTabService.listTabs(projectId, urn), Message.SUCCESS, "Tabs fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listTabs(@PathVariable Long projectId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryTabService.listTabs(projectId, urn),
+                        Message.SUCCESS, "Tabs fetched"));
     }
 
     /** Create or update one tab. Called on a debounce while the user types, so it stays cheap. */
     @PostMapping(ApiConstants.Console.TABS)
     @PreAuthorize("hasPermission(#projectId, 'SQL_CONSOLE', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> saveTab(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<QueryTabReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                queryTabService.saveTab(projectId, request.getData(), urn), Message.SAVE, "Tab"));
+    public ResponseEntity<GlobalApiRes<?>> saveTab(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryTabReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryTabService.saveTab(projectId, request.getData(), urn),
+                        Message.SAVE, "Tab"));
     }
 
     @PostMapping(ApiConstants.Console.DELETE_TAB)
     @PreAuthorize("hasPermission(#projectId, 'SQL_CONSOLE', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> deleteTab(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                queryTabService.deleteTab(projectId, id, urn), Message.DELETED, "Tab"));
+    public ResponseEntity<GlobalApiRes<?>> deleteTab(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryTabService.deleteTab(projectId, id, urn),
+                        Message.DELETED, "Tab"));
     }
 
     /** The caller's own past statements. Private, so there is no permission that widens it. */
     @PostMapping(ApiConstants.Console.HISTORY)
     @PreAuthorize("hasPermission(#projectId, 'SQL_CONSOLE', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listHistory(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<QueryHistoryFilterReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                queryConsoleService.listHistory(projectId, request.getData(), urn),
-                Message.SUCCESS, "History fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listHistory(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryHistoryFilterReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryConsoleService.listHistory(projectId, request.getData(), urn),
+                        Message.SUCCESS, "History fetched"));
     }
 }

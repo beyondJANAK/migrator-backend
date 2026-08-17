@@ -97,7 +97,7 @@ public class AuthService {
             // Read the jti, falling back to the userId claim so tokens issued before the jti was
             // added to refresh tokens still resolve.
             userId = refreshClaims.getId() != null
-                    ? Long.valueOf(refreshClaims.getId())
+                    ? Long.parseLong(refreshClaims.getId())
                     : refreshClaims.get("userId", Number.class).longValue();
             username = refreshClaims.getSubject();
         } catch (Exception e) {

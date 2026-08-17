@@ -38,77 +38,75 @@ public class ProjectController extends BaseController {
     @PostMapping
     @PreAuthorize("(#request.data.id == null and hasPermission('PROJECTS', 'CREATE'))"
             + " or (#request.data.id != null and hasPermission('PROJECTS', 'UPDATE'))")
-    public ResponseEntity<GlobalApiRes<?>> saveProject(
-            @Valid @RequestBody GlobalApiReq<ProjectReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> saveProject(@Valid @RequestBody GlobalApiReq<ProjectReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.saveProject(request.getData(), urn), Message.SAVE, "Project"));
+                successResponse(
+                        projectService.saveProject(request.getData(), urn),
+                        Message.SAVE, "Project"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @PreAuthorize("hasPermission('PROJECTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listProjects(
-            @Valid @RequestBody GlobalApiReq<ProjectFilterReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> listProjects(@Valid @RequestBody GlobalApiReq<ProjectFilterReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.listProjects(request.getData(), urn), Message.SUCCESS, "Projects fetched"));
+                successResponse(
+                        projectService.listProjects(request.getData(), urn),
+                        Message.SUCCESS, "Projects fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
     @PreAuthorize("hasPermission('PROJECTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> getProject(
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> getProject(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.getProjectById(id, urn), Message.SUCCESS, "Project fetched"));
+                successResponse(
+                        projectService.getProjectById(id, urn),
+                        Message.SUCCESS, "Project fetched"));
     }
 
     /** Archive / restore - a reversible toggle, not a delete. */
     @PostMapping(ApiConstants.Project.ARCHIVE)
     @PreAuthorize("hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> archiveProject(
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> archiveProject(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.archiveProject(id, urn), Message.UPDATE, "Project status"));
+                successResponse(
+                        projectService.archiveProject(id, urn),
+                        Message.UPDATE, "Project status"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
     @PreAuthorize("hasPermission('PROJECTS', 'DELETE')")
-    public ResponseEntity<GlobalApiRes<?>> deleteProject(
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> deleteProject(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.deleteProject(id, urn), Message.DELETED, "Project"));
+                successResponse(
+                        projectService.deleteProject(id, urn),
+                        Message.DELETED, "Project"));
     }
 
     @GetMapping(ApiConstants.Project.MEMBERS)
     @PreAuthorize("hasPermission('PROJECTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listMembers(
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> listMembers(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.listMembers(id, urn), Message.SUCCESS, "Members fetched"));
+                successResponse(
+                        projectService.listMembers(id, urn),
+                        Message.SUCCESS, "Members fetched"));
     }
 
     /** Adds a member or replaces the roles they hold in this project. */
     @PostMapping(ApiConstants.Project.MEMBERS)
     @PreAuthorize("hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> saveMember(
-            @PathVariable Long id,
-            @Valid @RequestBody GlobalApiReq<ProjectMemberReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> saveMember(@PathVariable Long id, @Valid @RequestBody GlobalApiReq<ProjectMemberReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.saveMember(id, request.getData(), urn), Message.UPDATE, "Project member"));
+                successResponse(
+                        projectService.saveMember(id, request.getData(), urn),
+                        Message.UPDATE, "Project member"));
     }
 
     @PostMapping(ApiConstants.Project.REMOVE_MEMBER)
     @PreAuthorize("hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> removeMember(
-            @PathVariable Long id,
-            @PathVariable Long userId,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> removeMember(@PathVariable Long id, @PathVariable Long userId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
         return ResponseEntity.ok(
-                successResponse(projectService.removeMember(id, userId, urn), Message.DELETED, "Project member"));
+                successResponse(
+                        projectService.removeMember(id, userId, urn),
+                        Message.DELETED, "Project member"));
     }
 }

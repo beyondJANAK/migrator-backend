@@ -39,45 +39,39 @@ public class ConnectionController extends BaseController {
     @PostMapping
     @PreAuthorize("(#request.data.id == null and hasPermission(#projectId, 'CONNECTIONS', 'CREATE'))"
             + " or (#request.data.id != null and hasPermission(#projectId, 'CONNECTIONS', 'UPDATE'))")
-    public ResponseEntity<GlobalApiRes<?>> saveConnection(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<ConnectionReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.saveConnection(projectId, request.getData(), urn), Message.SAVE, "Connection"));
+    public ResponseEntity<GlobalApiRes<?>> saveConnection(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.saveConnection(projectId, request.getData(), urn),
+                        Message.SAVE, "Connection"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listConnections(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<ConnectionFilterReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.listConnections(projectId, request.getData(), urn),
-                Message.SUCCESS, "Connections fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listConnections(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionFilterReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.listConnections(projectId, request.getData(), urn),
+                        Message.SUCCESS, "Connections fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> getConnection(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.getConnectionById(projectId, id, urn), Message.SUCCESS, "Connection fetched"));
+    public ResponseEntity<GlobalApiRes<?>> getConnection(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.getConnectionById(projectId, id, urn),
+                        Message.SUCCESS, "Connection fetched"));
     }
 
     /** Id/name pairs for one environment, for the migration profile pickers. */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> connectionOptions(
-            @PathVariable Long projectId,
-            @RequestParam Long environmentId,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.listConnectionOptions(projectId, environmentId, urn),
-                Message.SUCCESS, "Connections fetched"));
+    public ResponseEntity<GlobalApiRes<?>> connectionOptions(@PathVariable Long projectId, @RequestParam Long environmentId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.listConnectionOptions(projectId, environmentId, urn),
+                        Message.SUCCESS, "Connections fetched"));
     }
 
     /**
@@ -88,54 +82,47 @@ public class ConnectionController extends BaseController {
     @PostMapping(ApiConstants.Connection.TEST)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'CREATE')"
             + " or hasPermission(#projectId, 'CONNECTIONS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> testConnection(
-            @PathVariable Long projectId,
-            @Valid @RequestBody GlobalApiReq<ConnectionTestReq> request,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.testConnection(projectId, request.getData(), urn),
-                Message.SUCCESS, "Connection tested"));
+    public ResponseEntity<GlobalApiRes<?>> testConnection(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionTestReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.testConnection(projectId, request.getData(), urn),
+                        Message.SUCCESS, "Connection tested"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> toggleConnection(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.toggleConnection(projectId, id, urn), Message.UPDATE, "Connection status"));
+    public ResponseEntity<GlobalApiRes<?>> toggleConnection(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.toggleConnection(projectId, id, urn),
+                        Message.UPDATE, "Connection status"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'DELETE')")
-    public ResponseEntity<GlobalApiRes<?>> deleteConnection(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.deleteConnection(projectId, id, urn), Message.DELETED, "Connection"));
+    public ResponseEntity<GlobalApiRes<?>> deleteConnection(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.deleteConnection(projectId, id, urn),
+                        Message.DELETED, "Connection"));
     }
 
     /** Schema introspection - the input to table and column mapping in slice 5. */
     @GetMapping(ApiConstants.Connection.TABLES)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listTables(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.listTables(projectId, id, urn), Message.SUCCESS, "Tables fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listTables(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.listTables(projectId, id, urn),
+                        Message.SUCCESS, "Tables fetched"));
     }
 
     @GetMapping(ApiConstants.Connection.COLUMNS)
     @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listColumns(
-            @PathVariable Long projectId,
-            @PathVariable Long id,
-            @RequestParam String tableName,
-            @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
-        return ResponseEntity.ok(successResponse(
-                connectionService.listColumns(projectId, id, tableName, urn), Message.SUCCESS, "Columns fetched"));
+    public ResponseEntity<GlobalApiRes<?>> listColumns(@PathVariable Long projectId, @PathVariable Long id, @RequestParam String tableName, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+        return ResponseEntity.ok(
+                successResponse(
+                        connectionService.listColumns(projectId, id, tableName, urn),
+                        Message.SUCCESS, "Columns fetched"));
     }
 }

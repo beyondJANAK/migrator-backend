@@ -23,7 +23,7 @@ import com.migrator.app.repo.console.QueryHistoryRepository;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.connection.DynamicDataSourceService;
 import com.migrator.app.service.console.SqlStatementAnalyzer.ParsedStatement;
-import com.migrator.app.service.rbac.PermissionService;
+import com.migrator.app.service.account.PermissionService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

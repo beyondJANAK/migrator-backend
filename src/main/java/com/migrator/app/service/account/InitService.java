@@ -1,4 +1,4 @@
-package com.migrator.app.service.init;
+package com.migrator.app.service.account;
 
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
@@ -20,7 +20,6 @@ import com.migrator.app.repo.rbac.RoleRepository;
 import com.migrator.app.repo.rbac.UserRoleRepository;
 import com.migrator.app.service.environment.EnvironmentService;
 import com.migrator.app.service.project.ProjectService;
-import com.migrator.app.service.rbac.PermissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

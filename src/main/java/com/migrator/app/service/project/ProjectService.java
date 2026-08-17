@@ -27,8 +27,11 @@ import com.migrator.app.repo.console.QueryHistoryRepository;
 import com.migrator.app.repo.console.QueryTabRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectMemberRepository;
+import com.migrator.app.repo.profile.MigrationProfileRepository;
+import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
+import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.rbac.PermissionService;
+import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -53,6 +56,9 @@ public class ProjectService {
     private final DbConnectionRepository dbConnectionRepository;
     private final QueryTabRepository queryTabRepository;
     private final QueryHistoryRepository queryHistoryRepository;
+    private final MigrationProfileRepository migrationProfileRepository;
+    private final ProfileTableMappingRepository profileTableMappingRepository;
+    private final ProfileColumnMappingRepository profileColumnMappingRepository;
     private final UserRepository userRepository;
     private final PermissionService permissionService;
     private final String className = this.getClass().getName();
@@ -121,9 +127,14 @@ public class ProjectService {
         projectMemberRepository.deleteAllByProject(id);
         queryTabRepository.deleteAllByProject(id);
         queryHistoryRepository.deleteAllByProject(id);
+        // Mappings first, then the profiles they hang off, then the connections those name -
+        // each row is meaningless without the one below it, so they go in that order.
+        profileColumnMappingRepository.deleteAllByProject(id);
+        profileTableMappingRepository.deleteAllByProject(id);
+        migrationProfileRepository.deleteAllByProject(id);
         dbConnectionRepository.deleteAllByProject(id);
         environmentRepository.deleteAllByProject(id);
-        projectRepository.deleteById(id);
+        projectRepository.deletePermanentlyById(id);
         permissionService.evictAll();
         return true;
     }
