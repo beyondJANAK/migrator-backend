@@ -48,8 +48,8 @@ public class EnvironmentService {
 
     /** Create or update (id null = create). Code is create-only, and unique within the project. */
     @Transactional
-    public Long saveEnvironment(Long projectId, EnvironmentReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveEnvironment(Long projectId, EnvironmentReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         assertNameAvailable(projectId, req.getName(), req.getId());
 
@@ -75,8 +75,8 @@ public class EnvironmentService {
      * confined to one environment sees only that one; anyone holding {@code ENVIRONMENTS:VIEW}
      * across the project sees them all.
      */
-    public List<EnvironmentRes> listEnvironments(Long projectId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<EnvironmentRes> listEnvironments(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
@@ -84,8 +84,8 @@ public class EnvironmentService {
     }
 
     /** Enabled environments as id/name pairs, for pickers (connections, access scopes). */
-    public List<DropdownRes> listEnvironmentOptions(Long projectId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<DropdownRes> listEnvironmentOptions(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return environmentMapper.getEnvironmentOptions(projectId);
     }
@@ -105,15 +105,15 @@ public class EnvironmentService {
                 .toList();
     }
 
-    public EnvironmentRes getEnvironmentById(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public EnvironmentRes getEnvironmentById(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return toRes(loadInProject(projectId, id));
     }
 
     /** §3 "Enable / Disable Environment" - a reversible operational toggle, not a delete. */
     @Transactional
-    public Boolean toggleEnvironment(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean toggleEnvironment(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Environment environment = loadInProject(projectId, id);
         environment.setEnabled(!environment.isEnabled());
         environmentRepository.save(environment);
@@ -127,8 +127,8 @@ public class EnvironmentService {
      * both.
      */
     @Transactional
-    public Boolean deleteEnvironment(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteEnvironment(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         loadInProject(projectId, id);
 
         connectionService.deleteByEnvironment(id);
@@ -143,8 +143,8 @@ public class EnvironmentService {
      * otherwise the call would be a way to reorder another project's environments.
      */
     @Transactional
-    public Boolean reorderEnvironments(Long projectId, EnvironmentOrderReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean reorderEnvironments(Long projectId, EnvironmentOrderReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         List<Long> ids = req.getEnvironmentIds();

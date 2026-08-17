@@ -42,8 +42,8 @@ public class UserService {
 
     /** Create or update (id null = create). Password is create-only; see {@link #resetPassword}. */
     @Transactional
-    public Long saveUser(UserReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveUser(UserReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         assertUsernameAvailable(req.getUsername(), req.getId());
         assertEmailAvailable(req.getEmail(), req.getId());
@@ -65,21 +65,21 @@ public class UserService {
         return userRepository.save(user).getId();
     }
 
-    public PaginatedRes<UserRes> listUsers(UserFilterReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public PaginatedRes<UserRes> listUsers(UserFilterReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return PaginatedResHandler.getPaginatedData(
                 userMapper.getUsers(req.getSearchValue(), req.getIsActive(), req.getPagination()));
     }
 
     /** Active users as id/name pairs, for pickers such as project member assignment. */
-    public List<DropdownRes> getUserOptions(String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<DropdownRes> getUserOptions() {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return userMapper.getUserOptions();
     }
 
     /** Inactive users are reachable here so an admin can review or reactivate them. */
-    public UserRes getUserById(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public UserRes getUserById(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
         return UserRes.builder()
                 .id(user.getId())
@@ -91,8 +91,8 @@ public class UserService {
 
     /** Activate / deactivate (Project_Requirement.md §1). */
     @Transactional
-    public Long toggleUser(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long toggleUser(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertNotSelf(id, "deactivate your own account");
         User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
         user.setActive(!user.isActive());
@@ -101,8 +101,8 @@ public class UserService {
     }
 
     @Transactional
-    public Boolean deleteUser(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteUser(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertNotSelf(id, "delete your own account");
         EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
 
@@ -114,8 +114,8 @@ public class UserService {
     }
 
     @Transactional
-    public Long resetPassword(ResetPasswordReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long resetPassword(ResetPasswordReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, req.getUserId(), "User");
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
         userRepository.save(user);

@@ -1,6 +1,6 @@
 package com.migrator.app.service.console;
 
-import com.migrator.app.constants.ModuleCodes;
+import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.res.PaginatedRes;
@@ -94,8 +94,8 @@ public class QueryConsoleService {
     private final String className = this.getClass().getName();
 
     /** Runs a script, or refuses it and says why. */
-    public QueryExecRes execute(Long projectId, QueryExecReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public QueryExecRes execute(Long projectId, QueryExecReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         DbConnection connection = connectionService.requireUsableConnection(projectId, req.getConnectionId());
         List<ParsedStatement> statements = sqlStatementAnalyzer.analyze(req.getSql());
@@ -123,8 +123,8 @@ public class QueryConsoleService {
     }
 
     /** The caller's own past statements, newest first. */
-    public PaginatedRes<QueryHistoryRes> listHistory(Long projectId, QueryHistoryFilterReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public PaginatedRes<QueryHistoryRes> listHistory(Long projectId, QueryHistoryFilterReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return PaginatedResHandler.getPaginatedData(queryConsoleMapper.getHistory(
                 projectId, authenticatedUser.getId(), req.getConnectionId(),
                 req.isFailedOnly(), req.getSearchValue(), req.getPagination()));
@@ -141,7 +141,7 @@ public class QueryConsoleService {
         Long userId = authenticatedUser.getId();
         for (ParsedStatement statement : statements) {
             StatementKind kind = statement.kind();
-            if (!permissionService.hasPermission(userId, projectId, ModuleCodes.SQL_CONSOLE, kind.getRequiredAction())) {
+            if (!permissionService.hasPermission(userId, projectId, ModuleCode.SQL_CONSOLE.code(), kind.getRequiredAction())) {
                 throw new AccessDeniedException(
                         "You do not have permission to run a %s statement in this project."
                                 .formatted(kind.getLabel().toLowerCase()));

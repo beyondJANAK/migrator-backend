@@ -90,8 +90,8 @@ public class ProfileService {
      * recoverable; keeping it is quiet and wrong.</p>
      */
     @Transactional
-    public Long saveProfile(Long projectId, ProfileReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveProfile(Long projectId, ProfileReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         // Both must exist in this project and be reachable by the caller. Disabled is allowed:
@@ -135,8 +135,8 @@ public class ProfileService {
         return profileRepository.save(profile).getId();
     }
 
-    public PaginatedRes<ProfileRes> listProfiles(Long projectId, ProfileFilterReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public PaginatedRes<ProfileRes> listProfiles(Long projectId, ProfileFilterReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
@@ -151,8 +151,8 @@ public class ProfileService {
     }
 
     /** The profile with its table mappings - what the wizard loads when it opens. */
-    public ProfileDetailRes getProfileDetail(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public ProfileDetailRes getProfileDetail(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = requireProfile(projectId, id);
         List<TableMappingRes> tables = listTableMappings(profile.getId());
         return ProfileDetailRes.builder()
@@ -163,8 +163,8 @@ public class ProfileService {
     }
 
     /** Runnable profiles, for the migration launcher in later slices. */
-    public List<DropdownRes> listProfileOptions(Long projectId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<DropdownRes> listProfileOptions(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return profileMapper.getProfileOptions(projectId);
     }
@@ -175,8 +175,8 @@ public class ProfileService {
      * nobody has looked at could be run.
      */
     @Transactional
-    public Long duplicateProfile(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long duplicateProfile(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile source = requireProfile(projectId, id);
 
         MigrationProfile copy = profileRepository.save(MigrationProfile.builder()
@@ -256,8 +256,8 @@ public class ProfileService {
      * to prevent. Deactivating is always allowed; stopping is never the risky direction.
      */
     @Transactional
-    public ProfileStatus toggleProfile(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public ProfileStatus toggleProfile(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = requireProfile(projectId, id);
 
         if (profile.getStatus() == ProfileStatus.ACTIVE) {
@@ -274,8 +274,8 @@ public class ProfileService {
     }
 
     @Transactional
-    public Boolean deleteProfile(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteProfile(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         requireProfile(projectId, id);
         // Mappings are hard-deleted rather than soft: they have no meaning without their profile,
         // and leaving them behind would slowly fill the table with rows nothing can reach. The
@@ -300,27 +300,27 @@ public class ProfileService {
 
     // --- schema reads, for the mapping screens ---------------------------------------------
 
-    public List<SchemaTableRes> listSourceTables(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return connectionService.listTables(projectId, requireProfile(projectId, id).getSourceConnectionId(), urn);
+    public List<SchemaTableRes> listSourceTables(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        return connectionService.listTables(projectId, requireProfile(projectId, id).getSourceConnectionId());
     }
 
-    public List<SchemaTableRes> listDestinationTables(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<SchemaTableRes> listDestinationTables(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return connectionService.listTables(
-                projectId, requireProfile(projectId, id).getDestinationConnectionId(), urn);
+                projectId, requireProfile(projectId, id).getDestinationConnectionId());
     }
 
-    public List<SchemaColumnRes> listSourceColumns(Long projectId, Long id, String tableName, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<SchemaColumnRes> listSourceColumns(Long projectId, Long id, String tableName) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return connectionService.listColumns(
-                projectId, requireProfile(projectId, id).getSourceConnectionId(), tableName, urn);
+                projectId, requireProfile(projectId, id).getSourceConnectionId(), tableName);
     }
 
-    public List<SchemaColumnRes> listDestinationColumns(Long projectId, Long id, String tableName, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<SchemaColumnRes> listDestinationColumns(Long projectId, Long id, String tableName) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return connectionService.listColumns(
-                projectId, requireProfile(projectId, id).getDestinationConnectionId(), tableName, urn);
+                projectId, requireProfile(projectId, id).getDestinationConnectionId(), tableName);
     }
 
     // --- shared helpers, used by MappingService too -----------------------------------------

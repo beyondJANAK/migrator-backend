@@ -40,8 +40,8 @@ public class AuthService {
     private final JwtService jwtService;
     private final String className = this.getClass().getName();
 
-    public AuthRes login(AuthReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public AuthRes login(AuthReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         User user = userRepository.findByUsername(req.getUsername())
                 .orElseThrow(() -> new UnauthorizedException(Message.INVALID_CREDENTIALS));
@@ -71,8 +71,8 @@ public class AuthService {
      * Invalidates the caller's access token by blacklisting it in Redis for its remaining life.
      * Without this a "logged out" token stays valid until it expires on its own.
      */
-    public Boolean logout(String accessToken, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean logout(String accessToken) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         if (accessToken != null && !accessToken.isBlank()) {
             jwtService.blacklistToken(accessToken);
         }
@@ -83,8 +83,8 @@ public class AuthService {
      * Issues a fresh token pair from a valid refresh token. The old refresh token is blacklisted
      * so it cannot be replayed - a refresh token is single-use by design.
      */
-    public AuthRes refreshToken(RefreshTokenReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public AuthRes refreshToken(RefreshTokenReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         if (jwtService.isTokenBlacklisted(req.getRefreshToken())) {
             throw new UnauthorizedException("This session has already ended. Please log in again.");

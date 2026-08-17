@@ -61,8 +61,8 @@ public class ConnectionService {
 
     /** Create or update (id null = create). Code and environment are create-only. */
     @Transactional
-    public Long saveConnection(Long projectId, ConnectionReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveConnection(Long projectId, ConnectionReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertEnvironmentReachable(projectId, req.getEnvironmentId());
         assertNameAvailable(req.getEnvironmentId(), req.getName(), req.getId());
 
@@ -107,8 +107,8 @@ public class ConnectionService {
         return id;
     }
 
-    public PaginatedRes<ConnectionRes> listConnections(Long projectId, ConnectionFilterReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public PaginatedRes<ConnectionRes> listConnections(Long projectId, ConnectionFilterReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         if (req.getEnvironmentId() != null) {
             assertEnvironmentReachable(projectId, req.getEnvironmentId());
@@ -120,22 +120,22 @@ public class ConnectionService {
                 userId, permissionService.administersProjects(userId), req.getPagination()));
     }
 
-    public ConnectionRes getConnectionById(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public ConnectionRes getConnectionById(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return toRes(loadInProject(projectId, id));
     }
 
     /** Enabled connections in one environment, for the profile pickers in later slices. */
-    public List<DropdownRes> listConnectionOptions(Long projectId, Long environmentId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<DropdownRes> listConnectionOptions(Long projectId, Long environmentId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertEnvironmentReachable(projectId, environmentId);
         return connectionMapper.getConnectionOptions(environmentId);
     }
 
     /** §4 "Enable / Disable Connection" - reversible, and not a delete. */
     @Transactional
-    public Boolean toggleConnection(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean toggleConnection(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         DbConnection connection = loadInProject(projectId, id);
         connection.setEnabled(!connection.isEnabled());
         dbConnectionRepository.save(connection);
@@ -145,8 +145,8 @@ public class ConnectionService {
     }
 
     @Transactional
-    public Boolean deleteConnection(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteConnection(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         loadInProject(projectId, id);
         dbConnectionRepository.deleteById(id);
         dynamicDataSourceService.evict(id);
@@ -157,8 +157,8 @@ public class ConnectionService {
      * §4 "Test Connection". Works on details that have not been saved yet, so the form can be
      * verified before it is submitted; an id with a blank password reuses the stored one.
      */
-    public ConnectionTestRes testConnection(Long projectId, ConnectionTestReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public ConnectionTestRes testConnection(Long projectId, ConnectionTestReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         String password = req.getPassword();
         if ((password == null || password.isBlank()) && req.getId() != null) {
@@ -173,14 +173,14 @@ public class ConnectionService {
     }
 
     /** Tables in the connected database - the input to table mapping in slice 5. */
-    public List<SchemaTableRes> listTables(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<SchemaTableRes> listTables(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return dynamicDataSourceService.listTables(loadEnabledInProject(projectId, id));
     }
 
     /** Columns of one table, with its primary and foreign keys - the input to column mapping. */
-    public List<SchemaColumnRes> listColumns(Long projectId, Long id, String tableName, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<SchemaColumnRes> listColumns(Long projectId, Long id, String tableName) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         if (tableName == null || tableName.isBlank()) {
             throw new BadRequestException("A table name is required.");
         }

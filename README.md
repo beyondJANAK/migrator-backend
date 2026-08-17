@@ -61,7 +61,7 @@ Layer-first packages, with the feature as a sub-package inside each layer:
 com.migrator.app/
 ├── core/          cross-cutting framework code (envelope, exceptions, security,
 │                  JWT, permissions guard, MinIO, MyBatis, audit, utils)
-├── constants/     ApiConstants (URLs), ModuleCodes (RBAC module codes)
+├── constants/     ApiConstants (URLs)
 ├── controller/    <feature>/  - thin, delegate-only
 ├── service/       <feature>/  - business logic + assert* guards
 ├── dto/req/       <feature>/  - request DTOs
@@ -72,6 +72,13 @@ com.migrator.app/
 ├── enums/         <feature>/
 └── seed/          startup seeders
 ```
+
+Every request carries a `URN` header (a trace id) and a `deviceId`; `AuthInterceptor` requires both
+on non-whitelisted paths. The URN is **not** a method parameter: `RequestUrnFilter` puts it in the
+logging MDC once per request and `LOG` reads it from `RequestUrn`, so controllers and services do
+not thread it through their signatures and it cannot be dropped halfway down a call chain. Requests
+that arrive without one (login, health probes) get a generated id so their lines still correlate.
+MDC is thread-local, so `migrationExecutor` carries it across explicitly via a task decorator.
 
 ## Roles and permissions
 
@@ -243,10 +250,30 @@ feeds which, which tables and columns line up, and how a run is paced (§5, §8,
   mapping screen that cannot list the tables it maps is not a screen. They read through the same
   guarded `ConnectionService`.
 
-**The UI gating is only an affordance - the backend enforces independently.** Endpoints are
-annotated `@PreAuthorize("hasPermission('MODULE', 'ACTION')")` (three-argument form
-`hasPermission(#projectId, 'MODULE', 'ACTION')` for PROJECT-scope modules) and checked by Spring
-method security via `AppPermissionEvaluator` before the method runs.
+**The UI gating is only an affordance - the backend enforces independently.** Endpoints carry
+`@RequiresPermission` (or `@RequiresSavePermission`), checked by Spring method security via
+`AppPermissionEvaluator` before the method runs:
+
+```java
+@RequiresPermission(module = ModuleCode.PROJECTS, action = PermissionAction.VIEW)
+@RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+@RequiresPermission(module = ModuleCode.CONNECTIONS, project = "#projectId",
+                    action = {PermissionAction.CREATE, PermissionAction.UPDATE})   // either is enough
+@RequiresSavePermission(module = ModuleCode.CONNECTIONS, project = "#projectId")   // CREATE or UPDATE, by body id
+```
+
+These are meta-annotations over `@PreAuthorize` whose placeholders Spring Security fills in from
+their attributes - still ordinary method security, but the module and action are enums, so a typo
+is a compile error rather than a guard that silently never matches. `project` is SpEL for where a
+PROJECT-scope grant resolves, and defaults to the literal `null`, meaning SYSTEM scope.
+
+`@RequiresSavePermission` exists because the house pattern is one `POST` per resource that inserts
+when the body has no id and updates when it does - so which permission applies is not known until
+the body is read, and every save endpoint had been spelling the same two-branch expression out.
+
+The templating is switched on by the `AnnotationTemplateExpressionDefaults` bean in
+`MethodSecurityConfig`; without it the annotations would be applied literally, so it is
+load-bearing.
 
 An annotation only ever sees the **project** in the path, so anything targeting one environment's
 contents is additionally narrowed in the service - see `ConnectionService`, where every method

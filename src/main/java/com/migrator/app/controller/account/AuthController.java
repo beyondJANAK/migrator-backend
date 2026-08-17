@@ -1,11 +1,10 @@
 package com.migrator.app.controller.account;
 
+import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
-import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
-import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.dto.req.account.AuthReq;
 import com.migrator.app.dto.req.account.RefreshTokenReq;
 import com.migrator.app.dto.res.account.AuthRes;
@@ -28,10 +27,10 @@ public class AuthController extends BaseController {
     private final AuthService authService;
 
     @PostMapping(ApiConstants.Auth.LOGIN)
-    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        authService.login(request.getData(), urn),
+                        authService.login(request.getData()),
                         Message.SUCCESS, "Authenticated"));
     }
 
@@ -40,21 +39,21 @@ public class AuthController extends BaseController {
      * token that is already expired can still be "logged out" without a 401.
      */
     @PostMapping(ApiConstants.Auth.LOGOUT)
-    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
         String token = authorizationHeader != null && authorizationHeader.startsWith("Bearer ")
                 ? authorizationHeader.substring(7)
                 : null;
         return ResponseEntity.ok(
                 successResponse(
-                        authService.logout(token, urn),
+                        authService.logout(token),
                         Message.SUCCESS, "Logged out"));
     }
 
     @PostMapping(ApiConstants.Auth.REFRESH_TOKEN)
-    public ResponseEntity<GlobalApiRes<AuthRes>> refreshToken(@Valid @RequestBody GlobalApiReq<RefreshTokenReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    public ResponseEntity<GlobalApiRes<AuthRes>> refreshToken(@Valid @RequestBody GlobalApiReq<RefreshTokenReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        authService.refreshToken(request.getData(), urn),
+                        authService.refreshToken(request.getData()),
                         Message.SUCCESS, "Token refreshed"));
     }
 }

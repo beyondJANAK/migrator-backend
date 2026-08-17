@@ -44,8 +44,8 @@ public class QueryTabService {
     private final String className = this.getClass().getName();
 
     /** The caller's tabs in this project, in tab-bar order. */
-    public List<QueryTabRes> listTabs(Long projectId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<QueryTabRes> listTabs(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return queryTabRepository.findByUserAndProject(authenticatedUser.getId(), projectId).stream()
                 .map(this::toRes)
@@ -57,8 +57,8 @@ public class QueryTabService {
      * has to be idempotent - the same content saved twice is not an error.
      */
     @Transactional
-    public Long saveTab(Long projectId, QueryTabReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveTab(Long projectId, QueryTabReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Long userId = authenticatedUser.getId();
 
         QueryTab tab;
@@ -86,8 +86,8 @@ public class QueryTabService {
     }
 
     @Transactional
-    public Boolean deleteTab(Long projectId, Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteTab(Long projectId, Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         loadOwn(projectId, id);
         queryTabRepository.deleteById(id);
         return true;

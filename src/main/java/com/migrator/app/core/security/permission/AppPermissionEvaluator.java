@@ -9,23 +9,28 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Backs {@code hasPermission(...)} inside {@code @PreAuthorize}, so authorization is declared with
  * standard Spring method security rather than a bespoke annotation and aspect.
  *
- * <p>Two forms, matching the two module scopes:</p>
+ * <p>Endpoints do not write these expressions out; they use {@link RequiresPermission} and
+ * {@link RequiresSavePermission}, which expand to them. The forms produced are:</p>
  * <pre>{@code
  * // SYSTEM-scope module (Users, Roles, Projects, Audit Logs, Dashboard)
- * @PreAuthorize("hasPermission('ROLES', 'CREATE')")
+ * hasPermission(null, 'ROLES', 'CREATE')
  *
  * // PROJECT-scope module - the project id comes from the request
- * @PreAuthorize("hasPermission(#projectId, 'CONNECTIONS', 'CREATE')")
- * @PreAuthorize("hasPermission(#request.data.projectId, 'CONNECTIONS', 'UPDATE')")
+ * hasPermission(#projectId, 'CONNECTIONS', 'CREATE')
+ *
+ * // alternatives - holding either action is enough
+ * hasPermission(#projectId, 'CONNECTIONS', 'CREATE,UPDATE')
  * }</pre>
  *
  * <p>Fails closed: an unauthenticated caller, an unknown module code, or an unparseable action all
- * deny. Using the two-argument form on a PROJECT-scope module therefore denies as well, since that
+ * deny. Omitting the project id on a PROJECT-scope module therefore denies as well, since that
  * module's grants only ever resolve within a project.</p>
  */
 @Slf4j
@@ -35,13 +40,13 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
 
     private final PermissionChecker permissionChecker;
 
-    /** SYSTEM scope: {@code hasPermission('ROLES', 'CREATE')} - target is the module code. */
+    /** Two-argument form: {@code hasPermission('ROLES', 'CREATE')} - target is the module code. */
     @Override
     public boolean hasPermission(Authentication authentication, Object targetDomainObject, Object permission) {
         return evaluate(authentication, null, targetDomainObject, permission);
     }
 
-    /** PROJECT scope: {@code hasPermission(#projectId, 'CONNECTIONS', 'CREATE')}. */
+    /** Three-argument form: {@code hasPermission(#projectId, 'CONNECTIONS', 'CREATE')}. */
     @Override
     public boolean hasPermission(Authentication authentication, Serializable targetId, String targetType,
                                  Object permission) {
@@ -55,13 +60,14 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
             return false;
         }
 
-        PermissionAction action = parseAction(permission);
-        if (action == null) {
+        List<PermissionAction> actions = parseActions(permission);
+        if (actions.isEmpty()) {
             return false;
         }
 
-        return permissionChecker.hasPermission(userId, toProjectId(projectIdCandidate),
-                moduleCode.toString(), action);
+        Long projectId = toProjectId(projectIdCandidate);
+        return actions.stream().anyMatch(action ->
+                permissionChecker.hasPermission(userId, projectId, moduleCode.toString(), action));
     }
 
     private Long resolveUserId(Authentication authentication) {
@@ -88,16 +94,28 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
         }
     }
 
-    private PermissionAction parseAction(Object permission) {
+    /**
+     * One action, or several comma separated - {@code RequiresPermission} renders an array of them
+     * that way. They are alternatives: holding any one is enough, which is what "this is the same
+     * act whether the form is new or an edit" means at the call site.
+     *
+     * <p>Empty means deny: one unreadable action poisons the whole list rather than quietly
+     * granting on the ones that did parse.</p>
+     */
+    private List<PermissionAction> parseActions(Object permission) {
         if (permission instanceof PermissionAction action) {
-            return action;
+            return List.of(action);
         }
-        try {
-            return PermissionAction.valueOf(permission.toString().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            // A typo in the expression must never accidentally grant access.
-            log.warn("Unknown permission action '{}' in a @PreAuthorize expression; denying.", permission);
-            return null;
+        List<PermissionAction> actions = new ArrayList<>();
+        for (String candidate : permission.toString().split(",")) {
+            try {
+                actions.add(PermissionAction.valueOf(candidate.trim().toUpperCase()));
+            } catch (IllegalArgumentException e) {
+                // A typo in the expression must never accidentally grant access.
+                log.warn("Unknown permission action '{}' in a @PreAuthorize expression; denying.", candidate);
+                return List.of();
+            }
         }
+        return actions;
     }
 }

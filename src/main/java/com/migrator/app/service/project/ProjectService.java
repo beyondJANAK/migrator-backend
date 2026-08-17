@@ -65,8 +65,8 @@ public class ProjectService {
 
     /** Create or update (id null = create). Code is create-only. */
     @Transactional
-    public Long saveProject(ProjectReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveProject(ProjectReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         assertNameAvailable(req.getName(), req.getId());
 
@@ -86,15 +86,15 @@ public class ProjectService {
         return projectRepository.save(project).getId();
     }
 
-    public PaginatedRes<ProjectRes> listProjects(ProjectFilterReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public PaginatedRes<ProjectRes> listProjects(ProjectFilterReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertKnownStatus(req.getStatus());
         return PaginatedResHandler.getPaginatedData(
                 projectMapper.getProjects(req.getSearchValue(), req.getStatus(), req.getPagination()));
     }
 
-    public ProjectRes getProjectById(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public ProjectRes getProjectById(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Project project = EntityLookupUtil.findByIdOrThrow(projectRepository, id, "Project");
         return toRes(project);
     }
@@ -104,8 +104,8 @@ public class ProjectService {
      * environments, connections and history, it simply drops out of the working navigation.
      */
     @Transactional
-    public String archiveProject(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public String archiveProject(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Project project = EntityLookupUtil.findByIdOrThrow(projectRepository, id, "Project");
         project.setStatus(project.getStatus() == ProjectStatus.ARCHIVED
                 ? ProjectStatus.ACTIVE
@@ -120,8 +120,8 @@ public class ProjectService {
      * access alive inside a project nobody can see, and anything reusing the id would inherit them.
      */
     @Transactional
-    public Boolean deleteProject(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteProject(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.findByIdOrThrow(projectRepository, id, "Project");
 
         projectMemberRepository.deleteAllByProject(id);
@@ -146,8 +146,8 @@ public class ProjectService {
      * hold. Two queries rather than one: joining roles into the membership rows would multiply
      * every environment by every role.
      */
-    public List<ProjectMemberRes> listMembers(Long projectId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<ProjectMemberRes> listMembers(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Map<Long, List<String>> rolesByUser = new LinkedHashMap<>();
@@ -186,8 +186,8 @@ public class ProjectService {
      * how far they reach.</p>
      */
     @Transactional
-    public Long saveMember(Long projectId, ProjectMemberReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveMember(Long projectId, ProjectMemberReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         EntityLookupUtil.existsByIdOrThrow(userRepository, req.getUserId(), "User");
 
@@ -200,8 +200,8 @@ public class ProjectService {
     }
 
     @Transactional
-    public Boolean removeMember(Long projectId, Long userId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean removeMember(Long projectId, Long userId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         if (!projectMemberRepository.isMember(userId, projectId)) {

@@ -1,10 +1,12 @@
 package com.migrator.app.core.config;
 
+import com.migrator.app.core.context.RequestUrn;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
+import java.util.Map;
 import java.util.concurrent.Executor;
 
 /**
@@ -23,6 +25,19 @@ public class AsyncConfig {
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("migration-exec-");
+        // The trace id lives in a thread local, so it has to be handed across deliberately -
+        // otherwise a run's log lines lose the URN of the request that started it.
+        executor.setTaskDecorator(task -> {
+            Map<String, String> context = RequestUrn.capture();
+            return () -> {
+                RequestUrn.restore(context);
+                try {
+                    task.run();
+                } finally {
+                    RequestUrn.restore(null);
+                }
+            };
+        });
         executor.initialize();
         return executor;
     }

@@ -1,6 +1,6 @@
 package com.migrator.app.service.account;
 
-import com.migrator.app.constants.ModuleCodes;
+import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.core.exception.AccessDeniedException;
 import com.migrator.app.core.security.permission.PermissionChecker;
 import com.migrator.app.dto.res.rbac.PermissionGrant;
@@ -129,7 +129,7 @@ public class PermissionService implements PermissionChecker {
      * {@code PROJECTS:VIEW} rather than a hardcoded role so it stays configurable.
      */
     public boolean administersProjects(Long userId) {
-        return holdsGrant(userId, ModuleCodes.PROJECTS, PermissionAction.VIEW);
+        return holdsGrant(userId, ModuleCode.PROJECTS.code(), PermissionAction.VIEW);
     }
 
     /** The wire/cache format shared with the frontend: {@code MODULE:ACTION}. */

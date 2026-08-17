@@ -3,22 +3,23 @@ package com.migrator.app.controller.account;
 import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
-import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
+import com.migrator.app.core.security.permission.RequiresPermission;
+import com.migrator.app.core.security.permission.RequiresSavePermission;
 import com.migrator.app.dto.req.rbac.AssignRoleReq;
 import com.migrator.app.dto.req.rbac.RoleReq;
+import com.migrator.app.enums.rbac.ModuleCode;
+import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.service.account.RoleService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,20 +32,20 @@ public class RoleController extends BaseController {
     private final RoleService roleService;
 
     @PostMapping
-    @PreAuthorize("hasPermission('ROLES', 'CREATE')")
-    public ResponseEntity<GlobalApiRes<?>> saveRole(@Valid @RequestBody GlobalApiReq<RoleReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresSavePermission(module = ModuleCode.ROLES)
+    public ResponseEntity<GlobalApiRes<?>> saveRole(@Valid @RequestBody GlobalApiReq<RoleReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.saveRole(request.getData(), urn),
+                        roleService.saveRole(request.getData()),
                         Message.SAVE, "Role"));
     }
 
     @GetMapping(ApiConstants.Role.LIST)
-    @PreAuthorize("hasPermission('ROLES', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listRoles(@RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> listRoles() {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.listRoles(urn),
+                        roleService.listRoles(),
                         Message.SUCCESS, "Roles fetched"));
     }
 
@@ -54,38 +55,38 @@ public class RoleController extends BaseController {
      * Roles screen out with it.
      */
     @GetMapping(ApiConstants.Role.MODULES)
-    @PreAuthorize("hasPermission('ROLES', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> listModules(@RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW, orProjectAdmin = true)
+    public ResponseEntity<GlobalApiRes<?>> listModules() {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.listModules(urn),
+                        roleService.listModules(),
                         Message.SUCCESS, "Modules fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
-    @PreAuthorize("hasPermission('ROLES', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> getRole(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> getRole(@PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.getRoleById(id, urn),
+                        roleService.getRoleById(id),
                         Message.SUCCESS, "Role fetched"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
-    @PreAuthorize("hasPermission('ROLES', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> toggleRole(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> toggleRole(@PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.toggleRole(id, urn),
+                        roleService.toggleRole(id),
                         Message.UPDATE, "Role status"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
-    @PreAuthorize("hasPermission('ROLES', 'DELETE')")
-    public ResponseEntity<GlobalApiRes<?>> deleteRole(@PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.DELETE)
+    public ResponseEntity<GlobalApiRes<?>> deleteRole(@PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.deleteRole(id, urn),
+                        roleService.deleteRole(id),
                         Message.DELETED, "Role"));
     }
 
@@ -94,11 +95,11 @@ public class RoleController extends BaseController {
      * user is, not what a role means.
      */
     @PostMapping(ApiConstants.Role.ASSIGN)
-    @PreAuthorize("hasPermission('USERS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> assignRoles(@Valid @RequestBody GlobalApiReq<AssignRoleReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.USERS, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> assignRoles(@Valid @RequestBody GlobalApiReq<AssignRoleReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        roleService.assignRoles(request.getData(), urn),
+                        roleService.assignRoles(request.getData()),
                         Message.UPDATE, "User roles"));
     }
 }

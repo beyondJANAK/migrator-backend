@@ -67,8 +67,8 @@ public class MappingService {
 
     // --- table mappings -----------------------------------------------------------------------
 
-    public List<TableMappingRes> listTableMappings(Long projectId, Long profileId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<TableMappingRes> listTableMappings(Long projectId, Long profileId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         return profileService.listTableMappings(profile.getId());
     }
@@ -76,8 +76,8 @@ public class MappingService {
     /** Replaces the profile's table mapping with the submitted list. */
     @Transactional
     public List<TableMappingRes> saveTableMappings(Long projectId, Long profileId,
-                                                   TableMappingsReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+                                                   TableMappingsReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         List<TableMappingReq> submitted = req.getMappings();
 
@@ -133,8 +133,8 @@ public class MappingService {
 
     /** Drops one table mapping and the column work beneath it. */
     @Transactional
-    public Boolean deleteTableMapping(Long projectId, Long profileId, Long tableMappingId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteTableMapping(Long projectId, Long profileId, Long tableMappingId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping mapping = requireTableMapping(profile.getId(), tableMappingId);
 
@@ -151,14 +151,14 @@ public class MappingService {
      * rather than greedily per row, so a strong match is not stolen by a weaker row that happened
      * to be considered earlier.
      */
-    public List<TableMappingSuggestionRes> suggestTableMappings(Long projectId, Long profileId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<TableMappingSuggestionRes> suggestTableMappings(Long projectId, Long profileId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
 
         List<SchemaTableRes> sources = connectionService.listTables(
-                projectId, profile.getSourceConnectionId(), urn);
+                projectId, profile.getSourceConnectionId());
         List<SchemaTableRes> destinations = connectionService.listTables(
-                projectId, profile.getDestinationConnectionId(), urn);
+                projectId, profile.getDestinationConnectionId());
 
         Set<String> mapped = new HashSet<>();
         for (ProfileTableMapping mapping : tableMappingRepository.findByProfile(profile.getId())) {
@@ -189,8 +189,8 @@ public class MappingService {
     // --- column mappings ----------------------------------------------------------------------
 
     public List<ColumnMappingRes> listColumnMappings(Long projectId, Long profileId,
-                                                     Long tableMappingId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+                                                     Long tableMappingId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         requireTableMapping(profile.getId(), tableMappingId);
         return withRules(profile.getId(), columnMappingRepository.findByTableMapping(tableMappingId));
@@ -199,8 +199,8 @@ public class MappingService {
     /** Replaces one table mapping's column mapping with the submitted list. */
     @Transactional
     public List<ColumnMappingRes> saveColumnMappings(Long projectId, Long profileId, Long tableMappingId,
-                                                     ColumnMappingsReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+                                                     ColumnMappingsReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping tableMapping = requireTableMapping(profile.getId(), tableMappingId);
         List<ColumnMappingReq> submitted = req.getMappings();
@@ -256,15 +256,15 @@ public class MappingService {
      * hide precisely the columns requiring a decision.
      */
     public List<ColumnMappingSuggestionRes> suggestColumnMappings(Long projectId, Long profileId,
-                                                                  Long tableMappingId, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+                                                                  Long tableMappingId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping tableMapping = requireTableMapping(profile.getId(), tableMappingId);
 
         List<SchemaColumnRes> sources = connectionService.listColumns(
-                projectId, profile.getSourceConnectionId(), tableMapping.getSourceTable(), urn);
+                projectId, profile.getSourceConnectionId(), tableMapping.getSourceTable());
         List<SchemaColumnRes> destinations = connectionService.listColumns(
-                projectId, profile.getDestinationConnectionId(), tableMapping.getDestinationTable(), urn);
+                projectId, profile.getDestinationConnectionId(), tableMapping.getDestinationTable());
 
         Set<String> mapped = new HashSet<>();
         for (ProfileColumnMapping mapping : columnMappingRepository.findByTableMapping(tableMapping.getId())) {

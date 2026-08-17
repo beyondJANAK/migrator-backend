@@ -52,8 +52,8 @@ public class InitService {
     private final String className = this.getClass().getName();
 
     /** Identity + every screen the user may see + every project/environment they may work in. */
-    public InitRes getInit(String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public InitRes getInit() {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Long userId = authenticatedUser.getId();
         User user = EntityLookupUtil.findByIdOrThrow(userRepository, userId, "User");
 

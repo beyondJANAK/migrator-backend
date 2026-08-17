@@ -3,22 +3,23 @@ package com.migrator.app.controller.environment;
 import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
-import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
+import com.migrator.app.core.security.permission.RequiresPermission;
+import com.migrator.app.core.security.permission.RequiresSavePermission;
 import com.migrator.app.dto.req.environment.EnvironmentOrderReq;
 import com.migrator.app.dto.req.environment.EnvironmentReq;
+import com.migrator.app.enums.rbac.ModuleCode;
+import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.service.environment.EnvironmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -35,22 +36,21 @@ public class EnvironmentController extends BaseController {
     private final EnvironmentService environmentService;
 
     @PostMapping
-    @PreAuthorize("(#request.data.id == null and hasPermission(#projectId, 'ENVIRONMENTS', 'CREATE'))"
-            + " or (#request.data.id != null and hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE'))")
-    public ResponseEntity<GlobalApiRes<?>> saveEnvironment(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresSavePermission(module = ModuleCode.ENVIRONMENTS, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> saveEnvironment(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.saveEnvironment(projectId, request.getData(), urn),
+                        environmentService.saveEnvironment(projectId, request.getData()),
                         Message.SAVE, "Environment"));
     }
 
     /** A project's environments are a small, ordered set, so this is a plain list, not a page. */
     @GetMapping
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> listEnvironments(@PathVariable Long projectId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> listEnvironments(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.listEnvironments(projectId, urn),
+                        environmentService.listEnvironments(projectId),
                         Message.SUCCESS, "Environments fetched"));
     }
 
@@ -60,48 +60,48 @@ public class EnvironmentController extends BaseController {
      * access to the environments themselves.
      */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW') or hasPermission('PROJECTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> environmentOptions(@PathVariable Long projectId, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId", orProjectAdmin = true)
+    public ResponseEntity<GlobalApiRes<?>> environmentOptions(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.listEnvironmentOptions(projectId, urn),
+                        environmentService.listEnvironmentOptions(projectId),
                         Message.SUCCESS, "Environments fetched"));
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'VIEW')")
-    public ResponseEntity<GlobalApiRes<?>> getEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> getEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.getEnvironmentById(projectId, id, urn),
+                        environmentService.getEnvironmentById(projectId, id),
                         Message.SUCCESS, "Environment fetched"));
     }
 
     /** Enable / disable - reversible, and not a delete. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> toggleEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> toggleEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.toggleEnvironment(projectId, id, urn),
+                        environmentService.toggleEnvironment(projectId, id),
                         Message.UPDATE, "Environment status"));
     }
 
     @PostMapping(ApiConstants.Environment.REORDER)
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'UPDATE')")
-    public ResponseEntity<GlobalApiRes<?>> reorderEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentOrderReq> request, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> reorderEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentOrderReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.reorderEnvironments(projectId, request.getData(), urn),
+                        environmentService.reorderEnvironments(projectId, request.getData()),
                         Message.UPDATE, "Environment order"));
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
-    @PreAuthorize("hasPermission(#projectId, 'ENVIRONMENTS', 'DELETE')")
-    public ResponseEntity<GlobalApiRes<?>> deleteEnvironment(@PathVariable Long projectId, @PathVariable Long id, @RequestHeader(name = GlobalAppConstants.HEADER_NAME_URN, required = false) String urn) {
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.DELETE, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> deleteEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
-                        environmentService.deleteEnvironment(projectId, id, urn),
+                        environmentService.deleteEnvironment(projectId, id),
                         Message.DELETED, "Environment"));
     }
 }

@@ -49,8 +49,8 @@ public class RoleService {
 
     /** Save or update a role and replace its grant set in one call (id null = create). */
     @Transactional
-    public Long saveRole(RoleReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long saveRole(RoleReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
         roleRepository.findByName(req.getName()).ifPresent(existing -> {
             if (!existing.getId().equals(req.getId())) {
@@ -86,14 +86,14 @@ public class RoleService {
         return role.getId();
     }
 
-    public RoleRes getRoleById(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public RoleRes getRoleById(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Role role = EntityLookupUtil.findInactiveByIdOrThrow(roleRepository, id, "Role");
         return toRes(role, rolePermissionRepository.findActiveByRole(id));
     }
 
-    public List<RoleRes> listRoles(String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<RoleRes> listRoles() {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return roleRepository.findAll().stream()
                 .map(role -> toRes(role, rolePermissionRepository.findActiveByRole(role.getId())))
                 .toList();
@@ -103,8 +103,8 @@ public class RoleService {
      * Module catalogue for the permission matrix - on the role screen, and on the project access
      * dialog, which renders the same grid over the PROJECT-scope rows.
      */
-    public List<AppModuleRes> listModules(String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public List<AppModuleRes> listModules() {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         return appModuleRepository.findActive(null).stream()
                 .map(m -> AppModuleRes.builder()
                         .id(m.getId())
@@ -120,8 +120,8 @@ public class RoleService {
     }
 
     @Transactional
-    public Long toggleRole(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long toggleRole(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Role role = EntityLookupUtil.findInactiveByIdOrThrow(roleRepository, id, "Role");
         assertNotSystemRole(role, "deactivated");
         role.setActive(!role.isActive());
@@ -131,8 +131,8 @@ public class RoleService {
     }
 
     @Transactional
-    public Boolean deleteRole(Long id, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Boolean deleteRole(Long id) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Role role = EntityLookupUtil.findByIdOrThrow(roleRepository, id, "Role");
         assertNotSystemRole(role, "deleted");
         if (userRoleRepository.isRoleAssigned(id)) {
@@ -149,8 +149,8 @@ public class RoleService {
      * {@code ProjectService#saveMember}.
      */
     @Transactional
-    public Long assignRoles(AssignRoleReq req, String urn) {
-        LOG.info(urn, className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+    public Long assignRoles(AssignRoleReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(userRepository, req.getUserId(), "User");
 
         for (Long roleId : req.getRoleIds()) {

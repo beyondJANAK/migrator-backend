@@ -22,7 +22,7 @@ import lombok.Setter;
  * clash with {@link java.lang.Module}.
  *
  * <p>{@link #code} is the stable contract between backend guards
- * ({@code @RequiresPermission(module = "CONNECTIONS", ...)}) and the frontend's screen/button
+ * ({@code @RequiresPermission(module = ModuleCode.CONNECTIONS, ...)}) and the frontend's screen/button
  * gating - it must never change once shipped, unlike {@link #name} which is display text.</p>
  */
 @Getter

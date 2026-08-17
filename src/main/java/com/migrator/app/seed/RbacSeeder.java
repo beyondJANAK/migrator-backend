@@ -1,6 +1,6 @@
 package com.migrator.app.seed;
 
-import com.migrator.app.constants.ModuleCodes;
+import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.entity.account.User;
 import com.migrator.app.entity.rbac.AppModule;
 import com.migrator.app.entity.rbac.Role;
@@ -63,25 +63,25 @@ public class RbacSeeder implements CommandLineRunner {
 
     /**
      * The screen catalogue. Order here is the sidebar order; codes must match
-     * {@link ModuleCodes} and the frontend's copy of them.
+     * {@link ModuleCode} and the frontend's copy of them.
      */
     private void seedModules() {
         List<AppModule> definitions = List.of(
-                module(ModuleCodes.DASHBOARD, "Dashboard", "/dashboard", "dashboard", ModuleScope.SYSTEM, 10),
-                module(ModuleCodes.PROJECTS, "Projects", "/projects", "folder", ModuleScope.SYSTEM, 20),
-                module(ModuleCodes.USERS, "Users", "/users", "users", ModuleScope.SYSTEM, 30),
-                module(ModuleCodes.ROLES, "Roles", "/roles", "shield", ModuleScope.SYSTEM, 40),
-                module(ModuleCodes.AUDIT_LOGS, "Audit Logs", "/audit-logs", "history", ModuleScope.SYSTEM, 50),
+                module(ModuleCode.DASHBOARD, "Dashboard", "/dashboard", "dashboard", ModuleScope.SYSTEM, 10),
+                module(ModuleCode.PROJECTS, "Projects", "/projects", "folder", ModuleScope.SYSTEM, 20),
+                module(ModuleCode.USERS, "Users", "/users", "users", ModuleScope.SYSTEM, 30),
+                module(ModuleCode.ROLES, "Roles", "/roles", "shield", ModuleScope.SYSTEM, 40),
+                module(ModuleCode.AUDIT_LOGS, "Audit Logs", "/audit-logs", "history", ModuleScope.SYSTEM, 50),
 
-                module(ModuleCodes.ENVIRONMENTS, "Environments", "/environments", "layers", ModuleScope.PROJECT, 10),
-                module(ModuleCodes.CONNECTIONS, "Connections", "/connections", "database", ModuleScope.PROJECT, 20),
-                module(ModuleCodes.SQL_CONSOLE, "SQL Console", "/console", "terminal", ModuleScope.PROJECT, 25),
-                module(ModuleCodes.MIGRATION_PROFILES, "Migration Profiles", "/profiles", "settings", ModuleScope.PROJECT, 30),
-                module(ModuleCodes.MIGRATIONS, "Migrations", "/migrations", "play", ModuleScope.PROJECT, 40),
-                module(ModuleCodes.EXCEL_IMPORT, "Excel Import", "/excel-import", "upload", ModuleScope.PROJECT, 50),
-                module(ModuleCodes.FAILED_RECORDS, "Failed Records", "/failed-records", "alert", ModuleScope.PROJECT, 60),
-                module(ModuleCodes.MIGRATION_HISTORY, "Migration History", "/history", "clock", ModuleScope.PROJECT, 70),
-                module(ModuleCodes.REPORTS, "Reports", "/reports", "chart", ModuleScope.PROJECT, 80));
+                module(ModuleCode.ENVIRONMENTS, "Environments", "/environments", "layers", ModuleScope.PROJECT, 10),
+                module(ModuleCode.CONNECTIONS, "Connections", "/connections", "database", ModuleScope.PROJECT, 20),
+                module(ModuleCode.SQL_CONSOLE, "SQL Console", "/console", "terminal", ModuleScope.PROJECT, 25),
+                module(ModuleCode.MIGRATION_PROFILES, "Migration Profiles", "/profiles", "settings", ModuleScope.PROJECT, 30),
+                module(ModuleCode.MIGRATIONS, "Migrations", "/migrations", "play", ModuleScope.PROJECT, 40),
+                module(ModuleCode.EXCEL_IMPORT, "Excel Import", "/excel-import", "upload", ModuleScope.PROJECT, 50),
+                module(ModuleCode.FAILED_RECORDS, "Failed Records", "/failed-records", "alert", ModuleScope.PROJECT, 60),
+                module(ModuleCode.MIGRATION_HISTORY, "Migration History", "/history", "clock", ModuleScope.PROJECT, 70),
+                module(ModuleCode.REPORTS, "Reports", "/reports", "chart", ModuleScope.PROJECT, 80));
 
         for (AppModule definition : definitions) {
             appModuleRepository.findByCode(definition.getCode()).ifPresentOrElse(existing -> {
@@ -167,9 +167,9 @@ public class RbacSeeder implements CommandLineRunner {
         log.info("Assigned system role '{}' to user '{}'.", ADMIN_ROLE_CODE, ADMIN_USERNAME);
     }
 
-    private AppModule module(String code, String name, String route, String icon, ModuleScope scope, int order) {
+    private AppModule module(ModuleCode code, String name, String route, String icon, ModuleScope scope, int order) {
         return AppModule.builder()
-                .code(code)
+                .code(code.code())
                 .name(name)
                 .route(route)
                 .icon(icon)
