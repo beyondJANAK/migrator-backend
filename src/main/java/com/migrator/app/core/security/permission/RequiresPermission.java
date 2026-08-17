@@ -32,12 +32,19 @@ import java.lang.annotation.Target;
  * (enabled by the {@code AnnotationTemplateExpressionDefaults} bean in
  * {@link MethodSecurityConfig}). The expression it expands to is exactly what used to be written
  * out by hand; what changes is that a typo can no longer reach runtime.</p>
+ *
+ * <p>The expression below is a template, not a finished expression, so an IDE that parses it as
+ * SpEL reports the unquoted placeholders as unresolvable variables - hence the suppression. They
+ * are replaced with these attributes' values before anything parses it.</p>
  */
 @Documented
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("({orProjectAdmin} and hasPermission(null, 'PROJECTS', 'UPDATE'))"
-        + " or hasPermission({project}, '{module}', '{action}')")
+@SuppressWarnings("SpringElInspection")
+@PreAuthorize(
+        "({orProjectAdmin} and hasPermission(null, 'PROJECTS', 'UPDATE'))"
+        + " or hasPermission({project}, '{module}', '{action}')"
+)
 public @interface RequiresPermission {
 
     /** The screen being acted on. */

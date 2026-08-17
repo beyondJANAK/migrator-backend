@@ -25,12 +25,19 @@ import java.lang.annotation.Target;
  * <p>It expands to the two-branch expression these endpoints used to spell out. The default
  * {@link #id()} assumes the house naming - a parameter called {@code request} wrapping a body with
  * an {@code id} - and can be pointed elsewhere when an endpoint differs.</p>
+ *
+ * <p>The expression below is a template, not a finished expression, so an IDE that parses it as
+ * SpEL reports the unquoted placeholders as unresolvable variables - hence the suppression. They
+ * are replaced with these attributes' values before anything parses it.</p>
  */
 @Documented
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
-@PreAuthorize("({id} == null and hasPermission({project}, '{module}', 'CREATE'))"
-        + " or ({id} != null and hasPermission({project}, '{module}', 'UPDATE'))")
+@SuppressWarnings("SpringElInspection")
+@PreAuthorize(
+        "({id} == null and hasPermission({project}, '{module}', 'CREATE'))"
+        + " or ({id} != null and hasPermission({project}, '{module}', 'UPDATE'))"
+)
 public @interface RequiresSavePermission {
 
     /** The screen being saved. */
