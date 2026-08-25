@@ -8,6 +8,12 @@ Slices 5 and 6 built the config for **one source table paired with one destinati
 That covers most real migrations. This document covers the rest, and it is the design of
 record for slices 6.5, 7 and 8 — nothing here is built yet.
 
+A later platform review refined three things written below; where it did, the section says so and
+`PLATFORM_REVIEW.md` carries the reasoning. In short: `key_strategy` belongs per destination table
+rather than per profile, the identity map is also the idempotency ledger and so cannot be dropped
+mid-run, and the source side of a mapping is a *dataset* — a table, a join, or a spreadsheet — which
+is what keeps Excel from becoming a second engine.
+
 ---
 
 ## The four shapes
@@ -106,10 +112,14 @@ table, indexed on `(run_id, logical_entity, business_key_hash)`. Two mitigations
 worth building with it:
 
 - only record entities something actually references — the profile knows which
-  `logical_entity` values appear in lookup rules, so the rest are never written;
+  `logical_entity` values appear in lookup rules, so the rest are never written. **Refined by the
+  review:** the map is also what makes a restart idempotent ("has this business key already been
+  written?"), so an entity nothing references still needs a row if the run is to be resumable. The
+  saving is real but smaller than stated here — it applies only to runs that are never resumed;
 - an in-memory LRU in front of the table, since parent lookups are heavily skewed.
 
-Drop the map after a successful run unless failed-record retry (slice 9) still needs it.
+Drop the map after a successful run unless failed-record retry (slice 9) still needs it — **after**
+success, never mid-run, for the reason above.
 
 ## 4. Cycles and the two-phase write
 
@@ -142,9 +152,11 @@ way to live:
 2. validation (§13) runs per pass, so a `REQUIRED` rule on a pass-2 column fails during
    pass 1 — it cannot see a row that is not finished yet;
 3. two round trips per row, plus a keyed lookup on every update;
-4. `assertDistinctDestinationColumns` is scoped to a single table mapping, so two mappings
-   into the same destination can each claim `email` and neither guard notices. Last write
-   wins, silently.
+4. ~~`assertDistinctDestinationColumns` is scoped to a single table mapping, so two mappings
+   into the same destination can each claim `email` and neither guard notices.~~ **Fixed** — the
+   guard now also checks the other included mappings targeting the same destination table and names
+   the one that already claims the column. Left listed because it was one of the four reasons this
+   section exists, and because the fix makes the shape safe to configure, not supported to run.
 
 The fix is not more write modes. It is letting one table mapping declare a **joined
 source** — a second source table plus a join condition — so the row is composed in one read
@@ -187,9 +199,13 @@ The integer analogue is per-entity offsetting (`dest_id = source_id + offset`), 
 holds when both sides are integers and the source ranges are known not to overlap.
 
 If the destination generates its own keys and that cannot be changed, the identity map is
-the only correct answer. But the question should be asked first — a profile-level
-`key_strategy` of `SOURCE_IDS` / `DETERMINISTIC_UUID` / `IDENTITY_MAP` makes it an explicit
-choice rather than an assumption buried in the engine.
+the only correct answer. But the question should be asked first — a `key_strategy` of
+`PRESERVE_SOURCE` / `DESTINATION_GENERATED` / `DETERMINISTIC_UUID` / `FROM_SOURCE_COLUMN` makes it
+an explicit choice rather than an assumption buried in the engine.
+
+**Refined by the review:** it belongs on the **table mapping**, with the profile-level value as the
+default. A single run routinely preserves ids for small reference tables and generates them for the
+large ones, and a profile-wide switch cannot express that.
 
 ---
 
@@ -197,7 +213,7 @@ choice rather than an assumption buried in the engine.
 
 | Where | What |
 |---|---|
-| Slice 6.5 (config) | `logical_entity`, `source_business_key`, `resolve_via`, `source_entity`, `resolve_phase`, `key_strategy`; `profile_source_joins`; validation and wizard UI |
+| Slice 6.5 (config) | `logical_entity`, `source_business_key`, `resolve_via`, `source_entity`, `resolve_phase`, per-table `key_strategy`; `profile_source_joins`; validation and wizard UI |
 | Slice 7 (dry run) | validate business keys are present and unique; report unresolvable lookups and foreign key cycles *before* anything is written |
 | Slice 8 (engine) | `migration_id_map` + LRU; two-phase writer; cycle refusal in `TableOrderResolver`; row-expanding reader for §6(b) |
 

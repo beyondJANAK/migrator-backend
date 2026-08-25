@@ -37,7 +37,9 @@ public interface ConnectionMapper {
                    c.schema_name    as schemaName,
                    c.username       as username,
                    c.ssl_enabled    as sslEnabled,
-                   c.enabled        as enabled
+                   c.enabled        as enabled,
+                   c.access_mode    as accessMode,
+                   e.production     as production
             from db_connections c
             join environments e on e.id = c.environment_id and e.is_active = true
             where c.project_id = #{projectId}

@@ -8,6 +8,7 @@ import com.migrator.app.core.exception.AccessDeniedException;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.console.QueryExecReq;
 import com.migrator.app.dto.req.console.QueryHistoryFilterReq;
@@ -17,9 +18,11 @@ import com.migrator.app.dto.res.console.StatementResultRes;
 import com.migrator.app.dto.res.console.StatementWarningRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.console.QueryHistory;
+import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.enums.console.StatementKind;
 import com.migrator.app.mapper.console.QueryConsoleMapper;
 import com.migrator.app.repo.console.QueryHistoryRepository;
+import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.connection.DynamicDataSourceService;
 import com.migrator.app.service.console.SqlStatementAnalyzer.ParsedStatement;
@@ -88,6 +91,7 @@ public class QueryConsoleService {
     private final ConnectionService connectionService;
     private final DynamicDataSourceService dynamicDataSourceService;
     private final QueryHistoryRepository queryHistoryRepository;
+    private final EnvironmentRepository environmentRepository;
     private final QueryConsoleMapper queryConsoleMapper;
     private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
@@ -103,11 +107,19 @@ public class QueryConsoleService {
             throw new BadRequestException("There is nothing to run.");
         }
 
+        assertNothingProhibited(statements);
+        assertConnectionWritable(connection, statements);
         assertAllowed(projectId, statements);
 
+        boolean production = isProduction(connection);
         List<StatementWarningRes> warnings = statements.stream()
-                .filter(ParsedStatement::unguarded)
-                .map(this::toWarning)
+                // Against production, every write is worth stopping on - not only the ones whose
+                // shape is careless. The dangerous statement there is the correct one aimed at the
+                // wrong database, and it looks exactly like the one somebody meant to run.
+                .filter(statement -> statement.unguarded()
+                        || (production && statement.kind() != StatementKind.READ
+                                       && statement.kind() != StatementKind.SESSION))
+                .map(statement -> toWarning(statement, production))
                 .toList();
         if (!warnings.isEmpty() && !req.isConfirmed()) {
             return QueryExecRes.builder()
@@ -128,6 +140,51 @@ public class QueryConsoleService {
         return PaginatedResHandler.getPaginatedData(queryConsoleMapper.getHistory(
                 projectId, authenticatedUser.getId(), req.getConnectionId(),
                 req.isFailedOnly(), req.getSearchValue(), req.getPagination()));
+    }
+
+    /**
+     * Refuses statements that administer the server rather than its data, before any permission is
+     * even consulted - there is no grant in this application that is supposed to mean "may create
+     * database accounts" (see {@code SqlStatementAnalyzer.PROHIBITED_PHRASES}).
+     */
+    private void assertNothingProhibited(List<ParsedStatement> statements) {
+        for (ParsedStatement statement : statements) {
+            if (statement.prohibited()) {
+                throw new BadRequestException(
+                        "This console does not run server administration statements: %s"
+                                .formatted(statement.preview()));
+            }
+        }
+    }
+
+    /**
+     * Refuses to write through a connection marked read-only.
+     *
+     * <p>Checked here rather than left to the database because the credential very often <i>can</i>
+     * write - a migration tool is usually handed an account that can do everything, and the flag on
+     * the connection is how someone records that a particular database is nonetheless not ours to
+     * change. It is not a permission and no grant lifts it; the fix is to edit the connection,
+     * which is a deliberate act that leaves an audit trail of its own.</p>
+     */
+    private void assertConnectionWritable(DbConnection connection, List<ParsedStatement> statements) {
+        if (connection.getAccessMode().allowsWrites()) {
+            return;
+        }
+        for (ParsedStatement statement : statements) {
+            StatementKind kind = statement.kind();
+            if (kind != StatementKind.READ && kind != StatementKind.SESSION) {
+                throw new BadRequestException(
+                        "This connection is read-only, so a %s statement cannot be run through it: %s"
+                                .formatted(kind.getLabel().toLowerCase(), statement.preview()));
+            }
+        }
+    }
+
+    /** True when the connection's environment is marked production. */
+    private boolean isProduction(DbConnection connection) {
+        Environment environment = EntityLookupUtil.findByIdOrNull(
+                environmentRepository, connection.getEnvironmentId());
+        return environment != null && environment.isProduction();
     }
 
     /**
@@ -279,17 +336,26 @@ public class QueryConsoleService {
                 .elapsedMs(System.currentTimeMillis() - startedAt);
     }
 
-    private StatementWarningRes toWarning(ParsedStatement statement) {
+    private StatementWarningRes toWarning(ParsedStatement statement, boolean production) {
         return StatementWarningRes.builder()
                 .index(statement.index())
                 .kind(statement.kind())
                 .preview(statement.preview())
-                .message(warningMessage(statement.kind()))
+                .message(warningMessage(statement, production))
                 .build();
     }
 
-    private String warningMessage(StatementKind kind) {
-        return switch (kind) {
+    /**
+     * The production prefix comes first and the shape of the statement second, because which
+     * database this is aimed at is the more important of the two facts and the one a confirmation
+     * dialog should lead with.
+     */
+    private String warningMessage(ParsedStatement statement, boolean production) {
+        String prefix = production ? "This runs against a PRODUCTION database. " : "";
+        if (!statement.unguarded()) {
+            return prefix + "It changes data there.";
+        }
+        return prefix + switch (statement.kind()) {
             case UPDATE -> "This UPDATE has no WHERE clause. It will change every row in the table.";
             case DELETE -> "This DELETE has no WHERE clause. It will remove every row in the table.";
             case TRUNCATE -> "TRUNCATE empties the table completely, and is not undone by deleting nothing.";

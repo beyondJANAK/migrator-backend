@@ -22,6 +22,7 @@ import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.connection.SchemaTableRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.environment.Environment;
+import com.migrator.app.enums.connection.ConnectionAccessMode;
 import com.migrator.app.mapper.connection.ConnectionMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
@@ -94,6 +95,15 @@ public class ConnectionService {
         connection.setSchemaName(req.getSchemaName());
         connection.setUsername(req.getUsername());
         connection.setSslEnabled(req.isSslEnabled());
+        // Absent means READ_ONLY on create and "leave it alone" on update - the same rule the
+        // password below follows, and for the same reason. A client that does not send the field
+        // must not change it by accident in either direction: silently opening a connection up
+        // would be unsafe, and silently closing one would break a profile that already runs.
+        if (req.getAccessMode() != null) {
+            connection.setAccessMode(req.getAccessMode());
+        } else if (req.getId() == null) {
+            connection.setAccessMode(ConnectionAccessMode.READ_ONLY);
+        }
 
         // Blank on update = leave the stored password alone. The client was never given it, so it
         // has nothing to send back, and treating blank as "clear it" would silently break the row.
@@ -272,6 +282,8 @@ public class ConnectionService {
                 .username(connection.getUsername())
                 .sslEnabled(connection.isSslEnabled())
                 .enabled(connection.isEnabled())
+                .accessMode(connection.getAccessMode())
+                .production(environment != null && environment.isProduction())
                 .build();
     }
 

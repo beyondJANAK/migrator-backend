@@ -1,5 +1,6 @@
 package com.migrator.app.dto.req.connection;
 
+import com.migrator.app.enums.connection.ConnectionAccessMode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -54,12 +55,9 @@ public class ConnectionReq {
     @Size(max = 128)
     private String username;
 
-    /**
-     * Required on create. On update, blank means "leave the stored password alone" - the existing
-     * one is never sent to the client, so an edit form has nothing to round-trip.
-     */
     @Size(max = 255)
     private String password;
 
     private boolean sslEnabled;
+    private ConnectionAccessMode accessMode;
 }

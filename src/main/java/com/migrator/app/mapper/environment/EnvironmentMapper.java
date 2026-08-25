@@ -27,6 +27,7 @@ public interface EnvironmentMapper {
                    e.description   as description,
                    e.display_order as displayOrder,
                    e.enabled       as enabled,
+                   e.production    as production,
                    (select count(distinct pm.user_id) from project_members pm
                      where pm.environment_id = e.id and pm.is_active = true) as memberCount
             from environments e

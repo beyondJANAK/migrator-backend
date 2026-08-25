@@ -28,4 +28,12 @@ public class EnvironmentReq {
 
     @Size(max = 500)
     private String description;
+
+    /**
+     * See {@code Environment.production}. An object rather than a primitive so that absent is
+     * distinguishable from false: absent means "leave it as it is" on an update, and false on a
+     * create. A client that does not know the field yet must not be able to un-mark production by
+     * saving a name change.
+     */
+    private Boolean production;
 }

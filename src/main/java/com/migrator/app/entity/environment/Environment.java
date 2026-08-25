@@ -72,4 +72,8 @@ public class Environment extends AuditActiveEntity {
     @Column(name = "enabled", nullable = false)
     @Builder.Default
     private boolean enabled = true;
+
+    @Column(name = "production", nullable = false)
+    @Builder.Default
+    private boolean production = false;
 }

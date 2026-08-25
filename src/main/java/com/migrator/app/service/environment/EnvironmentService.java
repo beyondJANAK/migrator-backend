@@ -63,6 +63,9 @@ public class EnvironmentService {
 
         environment.setName(req.getName());
         environment.setDescription(req.getDescription());
+        if (req.getProduction() != null) {
+            environment.setProduction(req.getProduction());
+        }
 
         if (req.getId() == null) {
             assertCodeAvailable(projectId, req.getCode());
@@ -190,6 +193,7 @@ public class EnvironmentService {
                 .description(environment.getDescription())
                 .displayOrder(environment.getDisplayOrder())
                 .enabled(environment.isEnabled())
+                .production(environment.isProduction())
                 .build();
     }
 

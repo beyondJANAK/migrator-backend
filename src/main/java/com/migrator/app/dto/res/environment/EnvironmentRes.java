@@ -26,9 +26,9 @@ public class EnvironmentRes {
 
     private int displayOrder;
 
-    /** Operational state (§3, "Enable / Disable"), not the soft-delete flag. */
     private boolean enabled;
 
-    /** Users holding at least one grant confined to this environment. */
     private long memberCount;
+
+    private boolean production;
 }

@@ -29,8 +29,10 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -209,6 +211,7 @@ public class MappingService {
             throw new BadRequestException("A table may map at most " + MAX_COLUMN_MAPPINGS + " columns.");
         }
         assertDistinctDestinationColumns(submitted);
+        assertNotClaimedElsewhere(profile.getId(), tableMapping, submitted);
         // Everything is checked before anything is written, so a rejected grid leaves the profile
         // exactly as it was rather than half-applied.
         submitted.forEach(this::assertMappingComplete);
@@ -414,6 +417,66 @@ public class MappingService {
                         + " is mapped more than once.");
             }
         }
+    }
+
+    /**
+     * The same check across table mappings, which is where it actually matters.
+     *
+     * <p>Two mappings may write to the same destination table - that is what fanning several
+     * sources into one table means, and it is legitimate. What is not legitimate is both of them
+     * claiming the same destination <em>column</em>: each pass writes its own value and the last
+     * one to run wins, so the migrated data depends on execution order. Nothing downstream catches
+     * it; the run succeeds and the column is quietly wrong.</p>
+     *
+     * <p>Only included mappings on both sides are considered, so parking a column on one mapping
+     * to hand it to another is a one-step change rather than a deadlock where neither can be saved
+     * while the other still claims it.</p>
+     */
+    private void assertNotClaimedElsewhere(Long profileId, ProfileTableMapping tableMapping,
+                                           List<ColumnMappingReq> submitted) {
+        List<ProfileTableMapping> siblings = tableMappingRepository.findByProfile(profileId).stream()
+                .filter(ProfileTableMapping::isIncluded)
+                .filter(candidate -> !candidate.getId().equals(tableMapping.getId()))
+                .filter(candidate -> sameDestination(candidate, tableMapping))
+                .toList();
+        if (siblings.isEmpty()) {
+            return;
+        }
+
+        Map<String, ProfileTableMapping> claimed = new HashMap<>();
+        for (ProfileTableMapping sibling : siblings) {
+            columnMappingRepository.findByTableMapping(sibling.getId()).stream()
+                    .filter(ProfileColumnMapping::isIncluded)
+                    .forEach(existing -> claimed.putIfAbsent(
+                            existing.getDestinationColumn().trim().toLowerCase(), sibling));
+        }
+
+        for (ColumnMappingReq row : submitted) {
+            if (!row.isIncluded()) {
+                continue;
+            }
+            ProfileTableMapping owner = claimed.get(row.getDestinationColumn().trim().toLowerCase());
+            if (owner != null) {
+                throw new BadRequestException(("%s is already mapped by %s -> %s. A destination "
+                        + "column can only be filled from one place, otherwise which value lands "
+                        + "depends on the order the tables run in.")
+                        .formatted(row.getDestinationColumn(), owner.getSourceTable(),
+                                owner.getDestinationTable()));
+            }
+        }
+    }
+
+    /** Same destination table, treating an unset schema as the connection's default. */
+    private boolean sameDestination(ProfileTableMapping left, ProfileTableMapping right) {
+        return equalsIgnoreCaseOrNull(left.getDestinationSchema(), right.getDestinationSchema())
+                && equalsIgnoreCaseOrNull(left.getDestinationTable(), right.getDestinationTable());
+    }
+
+    private boolean equalsIgnoreCaseOrNull(String left, String right) {
+        if (left == null || left.isBlank()) {
+            return right == null || right.isBlank();
+        }
+        return left.equalsIgnoreCase(right);
     }
 
     /**

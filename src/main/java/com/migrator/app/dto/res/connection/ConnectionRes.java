@@ -1,5 +1,7 @@
 package com.migrator.app.dto.res.connection;
 
+import com.migrator.app.enums.connection.ConnectionAccessMode;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -44,4 +46,8 @@ public class ConnectionRes {
     private boolean sslEnabled;
 
     private boolean enabled;
+
+    private ConnectionAccessMode accessMode;
+
+    private boolean production;
 }

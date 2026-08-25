@@ -127,11 +127,23 @@ profile written against one has to be runnable against the other.
   a revoked credential cannot keep working from a warm pool. Ad-hoc tests bypass the cache.
 - Schema introspection (`/tables`, `/columns`) reads `information_schema` and `pg_class` over raw
   JDBC. There are no entities to map - the destination schema is whatever the user built.
+- **`access_mode`** (`READ_ONLY` / `READ_WRITE`) says what this platform may do through the
+  connection, whatever the credential would allow and whatever anyone has been granted. A genuinely
+  read-only database role is still the better control and this does not replace it; this is the
+  control that exists on our side, for the very common case where the only credential anyone has is
+  one that can write. **No permission overrides it** - a caller with DELETE on the console cannot
+  run a DELETE through a read-only connection - and new connections default to `READ_ONLY`.
 - Deleting an environment or project hard-deletes its connections; leaving credentials behind
   inside something nobody can see would be worse than losing the row.
 
 A single environment holds as many connections as it needs - uniqueness is `(environment_id, code)`,
 so Production can carry `CRM_DB`, `BILLING_DB` and `ARCHIVE_DB` side by side.
+
+An environment can be marked **`production`**. The flag grants and removes nothing on its own: it is
+what the console reads to insist on a confirmation before any write behind it, and what the
+migration engine will read to require an approval before a run writes there. It is a flag rather
+than a match on the code, because `LIVE`, `PROD` and `PRODUCTION` are all things people type and
+none of them is a contract.
 
 ## SQL console
 
@@ -147,13 +159,22 @@ what constrains it.
   of them is not a boundary - and classifies each statement. The kind decides the permission:
   `SQL_CONSOLE:VIEW` runs reads, `CREATE` runs INSERT/CREATE, `UPDATE` runs UPDATE/ALTER, `DELETE`
   runs DELETE/TRUNCATE/DROP. **Granting VIEW alone is a read-only console.** Anything unrecognised
-  (including MERGE, GRANT, VACUUM) maps to the *most* privileged action, never the least. The whole
+  (including MERGE and VACUUM) maps to the *most* privileged action, never the least. The whole
   script is refused if any statement in it is not allowed - a partly executed script is worse than
   a rejected one.
+- **Which statements it will not run at all.** Server administration is refused before permissions
+  are even consulted: `GRANT`, `REVOKE`, role/user/group management, `SET ROLE`, database and
+  tablespace DDL, `ALTER SYSTEM`. No grant in this application is supposed to mean "may create
+  database accounts", and the console's credential is very often a shared superuser. Where these are
+  genuinely needed they belong with whoever administers the database, under their own credentials.
+- **Which connection.** A write of any kind through a connection marked `READ_ONLY` is refused,
+  above and before any permission check.
 - **Which are worth stopping for.** An UPDATE or DELETE with no WHERE *at bracket depth zero* - a
   WHERE inside a subquery narrows the subquery, not the rows being written - plus every TRUNCATE,
-  DROP and unrecognised statement, come back as a refusal listing what each one would do. Only a
-  second request carrying `confirmed: true` runs them. The editor draws the same warnings, but the
+  DROP and unrecognised statement, come back as a refusal listing what each one would do. Against a
+  **production** environment that widens to *every* write, however carefully written: the dangerous
+  statement there is the correct one aimed at the wrong database, and it looks exactly like the one
+  somebody meant to run. Only a second request carrying `confirmed: true` runs them. The editor draws the same warnings, but the
   client-side check is a courtesy; this flag is the control.
 - **What it can cost.** Reads are capped (default 200 rows, ceiling 5000) and read one row past the
   limit so "truncated" is a fact rather than a guess; every statement gets a 30s query timeout.
@@ -294,9 +315,20 @@ single indexed existence check.
   `INSERT_WITH_IDS` cannot apply and foreign keys have to be resolved from business keys through a
   run-scoped identity map. `docs/RELATIONSHIPS.md` is the design of record for that; it is planned
   as slices 6.5-8 and none of it is built.
+- `docs/PLATFORM_REVIEW.md` records what a review of the whole platform changed: what was already
+  true, what was fixed because of it (the console's refusal of server-administration statements,
+  connection access modes, production environments, and a destination-column collision that was
+  only being checked within one table mapping), and what each future slice now owes. Read it before
+  starting slice 7 or later - several of its entries change the definition of those slices.
 - Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
   (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
   `SELECT audit_table('<table>');` line added.
+- `database/Slice6_5_SafetyFlags.sql` is a one-time script adding `environments.production` and
+  `db_connections.access_mode`, for the same `ddl-auto` reason as the one below. Existing
+  connections are backfilled to `READ_WRITE` - they were created when every connection could be
+  written to - and the column default flips to `READ_ONLY` afterwards, so rows created from now on
+  start closed. **Review your existing connections after running it** and set the ones that are not
+  ours to write to.
 - `database/Slice6_ProfileRules.sql` is a one-time script for databases that already hold slice 5
   profiles: slice 6 adds NOT NULL columns to `profile_table_mappings`, and `ddl-auto` emits a plain
   `ALTER TABLE ADD COLUMN ... not null`, which Postgres rejects on a table with rows. The script

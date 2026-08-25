@@ -1,8 +1,11 @@
 package com.migrator.app.entity.connection;
 
 import com.migrator.app.core.base.entity.AuditActiveEntity;
+import com.migrator.app.enums.connection.ConnectionAccessMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -84,6 +87,11 @@ public class DbConnection extends AuditActiveEntity {
     @Column(name = "ssl_enabled", nullable = false)
     @Builder.Default
     private boolean sslEnabled = false;
+
+    @Column(name = "access_mode", nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ConnectionAccessMode accessMode = ConnectionAccessMode.READ_ONLY;
 
     /** §4 "Enable / Disable Connection" - reversible, and not a delete. */
     @Column(name = "enabled", nullable = false)
