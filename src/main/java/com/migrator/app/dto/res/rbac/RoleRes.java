@@ -22,4 +22,7 @@ public class RoleRes {
     private boolean system;
     private boolean isActive;
     private List<ModulePermissionRes> permissions;
+    private int permissionCount;
+    private int moduleCount;
+    private int userCount;
 }

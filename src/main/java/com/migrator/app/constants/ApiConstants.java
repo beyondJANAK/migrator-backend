@@ -27,6 +27,7 @@ public class ApiConstants extends GlobalApiConstants {
     public static class Project {
         public static final String PROJECTS_URL = API_VERSION + "/projects";
         public static final String ARCHIVE = "/{id}/archive";
+        public static final String PICKER = "/picker";
         public static final String MEMBERS = "/{id}/members";
         public static final String REMOVE_MEMBER = "/{id}/members/{userId}/remove";
     }
@@ -35,6 +36,8 @@ public class ApiConstants extends GlobalApiConstants {
     public static class Environment {
         public static final String ENVIRONMENTS_URL = API_VERSION + "/projects/{projectId}/environments";
         public static final String REORDER = "/reorder";
+        /** Paginated, searchable feed for the environment switcher. */
+        public static final String PICKER = "/picker";
     }
 
     /** Connections live inside a project, and belong to one of its environments. */
@@ -51,6 +54,7 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String EXECUTE = "/execute";
         public static final String TABS = "/tabs";
         public static final String DELETE_TAB = "/tabs/{id}/delete";
+        public static final String REORDER_TABS = "/tabs/reorder";
         public static final String HISTORY = "/history";
     }
 
@@ -76,6 +80,7 @@ public class ApiConstants extends GlobalApiConstants {
     public static class Role {
         public static final String ROLES_URL = API_VERSION + "/roles";
         public static final String LIST = "/list";
+        public static final String PAGE = "/page";
         public static final String MODULES = "/modules";
         public static final String ASSIGN = "/assign";
     }

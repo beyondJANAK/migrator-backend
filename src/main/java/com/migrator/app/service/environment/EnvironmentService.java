@@ -2,7 +2,11 @@ package com.migrator.app.service.environment;
 
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.DropdownRes;
+import com.migrator.app.core.dto.res.PaginatedRes;
+import com.migrator.app.core.utils.handler.PaginatedResHandler;
+import com.migrator.app.dto.res.environment.EnvironmentPickRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
@@ -84,6 +88,18 @@ public class EnvironmentService {
 
         Long userId = authenticatedUser.getId();
         return environmentMapper.getEnvironments(projectId, userId, seesEveryEnvironment(userId, projectId));
+    }
+
+    public PaginatedRes<EnvironmentPickRes> pickEnvironments(Long projectId, SearchFilter req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
+        Long userId = authenticatedUser.getId();
+        return PaginatedResHandler.getPaginatedData(environmentMapper.pickEnvironments(
+                projectId,
+                userId,
+                seesEveryEnvironment(userId, projectId),
+                req.getSearchValue() == null ? "" : req.getSearchValue().trim(),
+                req.getPagination()));
     }
 
     /** Enabled environments as id/name pairs, for pickers (connections, access scopes). */

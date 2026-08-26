@@ -3,6 +3,7 @@ package com.migrator.app.mapper.project;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.project.ProjectMemberRow;
+import com.migrator.app.dto.res.project.ProjectPickRes;
 import com.migrator.app.dto.res.project.ProjectRes;
 import com.migrator.app.dto.res.project.UserRoleRow;
 import org.apache.ibatis.annotations.Mapper;
@@ -103,4 +104,26 @@ public interface ProjectMapper {
             """)
     List<DropdownRes> getAccessibleProjects(@Param("userId") Long userId,
                                             @Param("seesAllProjects") boolean seesAllProjects);
+
+    @Select("""
+            select p.id          as id,
+                   p.code        as code,
+                   p.name        as name,
+                   p.description as description,
+                   (select count(*) from environments e
+                     where e.project_id = p.id and e.is_active = true) as environmentCount
+            from projects p
+            where p.is_active = true
+              and p.status = 'ACTIVE'
+              and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
+                                       or p.code ilike '%' || #{searchValue} || '%')
+              and (#{seesAllProjects} = true
+                   or exists (select 1 from project_members pm
+                               where pm.user_id = #{userId} and pm.project_id = p.id and pm.is_active = true))
+            order by p.name
+            """)
+    Page<ProjectPickRes> pickProjects(@Param("userId") Long userId,
+                                      @Param("seesAllProjects") boolean seesAllProjects,
+                                      @Param("searchValue") String searchValue,
+                                      Page<ProjectPickRes> page);
 }

@@ -1,6 +1,10 @@
 package com.migrator.app.service.account;
 
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.req.SearchFilter;
+import com.migrator.app.core.dto.res.PaginatedRes;
+import com.migrator.app.core.utils.handler.PaginatedResHandler;
+import com.migrator.app.mapper.rbac.RoleMapper;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
@@ -45,6 +49,7 @@ public class RoleService {
     private final UserRoleRepository userRoleRepository;
     private final UserRepository userRepository;
     private final PermissionService permissionService;
+    private final RoleMapper roleMapper;
     private final String className = this.getClass().getName();
 
     /** Save or update a role and replace its grant set in one call (id null = create). */
@@ -90,6 +95,12 @@ public class RoleService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Role role = EntityLookupUtil.findInactiveByIdOrThrow(roleRepository, id, "Role");
         return toRes(role, rolePermissionRepository.findActiveByRole(id));
+    }
+
+    public PaginatedRes<RoleRes> pageRoles(SearchFilter req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        return PaginatedResHandler.getPaginatedData(roleMapper.getRoles(
+                req.getSearchValue() == null ? "" : req.getSearchValue().trim(), req.getPagination()));
     }
 
     public List<RoleRes> listRoles() {

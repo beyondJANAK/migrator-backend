@@ -4,6 +4,7 @@ import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.security.permission.RequiresPermission;
@@ -51,6 +52,14 @@ public class ProjectController extends BaseController {
         return ResponseEntity.ok(
                 successResponse(
                         projectService.listProjects(request.getData()),
+                        Message.SUCCESS, "Projects fetched"));
+    }
+
+    @PostMapping(ApiConstants.Project.PICKER)
+    public ResponseEntity<GlobalApiRes<?>> pickProjects(@Valid @RequestBody GlobalApiReq<SearchFilter> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        projectService.pickProjects(request.getData()),
                         Message.SUCCESS, "Projects fetched"));
     }
 

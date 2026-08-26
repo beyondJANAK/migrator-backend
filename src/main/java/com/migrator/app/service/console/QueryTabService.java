@@ -8,6 +8,7 @@ import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
 import com.migrator.app.dto.req.console.QueryTabReq;
+import com.migrator.app.dto.req.console.TabOrderReq;
 import com.migrator.app.dto.res.console.QueryTabRes;
 import com.migrator.app.entity.console.QueryTab;
 import com.migrator.app.repo.console.QueryTabRepository;
@@ -83,6 +84,22 @@ public class QueryTabService {
             tab.setDisplayOrder(req.getDisplayOrder());
         }
         return queryTabRepository.save(tab).getId();
+    }
+
+    @Transactional
+    public Boolean reorderTabs(Long projectId, TabOrderReq req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        List<Long> ids = req.getTabIds();
+        if (ids.size() != ids.stream().distinct().count()) {
+            throw new BadRequestException("The same tab was listed twice.");
+        }
+
+        List<QueryTab> tabs = ids.stream().map(id -> loadOwn(projectId, id)).toList();
+        for (int position = 0; position < tabs.size(); position++) {
+            tabs.get(position).setDisplayOrder(position);
+        }
+        queryTabRepository.saveAll(tabs);
+        return true;
     }
 
     @Transactional

@@ -17,14 +17,19 @@ public interface UserMapper {
                    u.username                  as username,
                    u.email                     as email,
                    u.is_active                 as isActive,
-                   string_agg(r.name, ',' order by r.name) as systemRoles
+                   u.created_date              as createdDate,
+                   u.modified_date             as modifiedDate,
+                   string_agg(r.name, ',' order by r.name) as systemRoles,
+                   count(distinct r.id)        as roleCount,
+                   (select count(distinct pm.project_id) from project_members pm
+                     where pm.user_id = u.id and pm.is_active = true) as projectCount
             from users u
             left join user_roles ur on ur.user_id = u.id and ur.is_active = true
             left join roles r on r.id = ur.role_id and r.is_active = true
             where (#{searchValue} = '' or u.username ilike '%' || #{searchValue} || '%'
                                        or u.email ilike '%' || #{searchValue} || '%')
               and (cast(#{isActive} as boolean) is null or u.is_active = #{isActive})
-            group by u.id, u.username, u.email, u.is_active
+            group by u.id, u.username, u.email, u.is_active, u.created_date, u.modified_date
             order by u.username
             """)
     Page<UserRes> getUsers(@Param("searchValue") String searchValue, @Param("isActive") Boolean isActive, Page<UserRes> page);

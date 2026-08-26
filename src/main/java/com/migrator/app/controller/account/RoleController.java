@@ -4,6 +4,7 @@ import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.security.permission.RequiresPermission;
@@ -38,6 +39,15 @@ public class RoleController extends BaseController {
                 successResponse(
                         roleService.saveRole(request.getData()),
                         Message.SAVE, "Role"));
+    }
+
+    @PostMapping(ApiConstants.Role.PAGE)
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> pageRoles(@Valid @RequestBody GlobalApiReq<SearchFilter> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        roleService.pageRoles(request.getData()),
+                        Message.SUCCESS, "Roles fetched"));
     }
 
     @GetMapping(ApiConstants.Role.LIST)

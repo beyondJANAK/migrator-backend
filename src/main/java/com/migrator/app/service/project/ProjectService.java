@@ -1,5 +1,6 @@
 package com.migrator.app.service.project;
 
+import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.dto.res.PaginatedRes;
@@ -13,7 +14,9 @@ import com.migrator.app.dto.req.project.ProjectFilterReq;
 import com.migrator.app.dto.req.project.ProjectMemberReq;
 import com.migrator.app.dto.req.project.ProjectReq;
 import com.migrator.app.dto.res.project.ProjectMemberRes;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.dto.res.project.ProjectMemberRow;
+import com.migrator.app.dto.res.project.ProjectPickRes;
 import com.migrator.app.dto.res.project.ProjectRes;
 import com.migrator.app.dto.res.project.UserRoleRow;
 import com.migrator.app.entity.environment.Environment;
@@ -61,6 +64,7 @@ public class ProjectService {
     private final ProfileColumnMappingRepository profileColumnMappingRepository;
     private final UserRepository userRepository;
     private final PermissionService permissionService;
+    private final AuthenticatedUser authenticatedUser;
     private final String className = this.getClass().getName();
 
     /** Create or update (id null = create). Code is create-only. */
@@ -217,6 +221,16 @@ public class ProjectService {
      */
     public List<DropdownRes> listAccessibleProjects(Long userId) {
         return projectMapper.getAccessibleProjects(userId, permissionService.administersProjects(userId));
+    }
+
+    public PaginatedRes<ProjectPickRes> pickProjects(SearchFilter req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        Long userId = authenticatedUser.getId();
+        return PaginatedResHandler.getPaginatedData(projectMapper.pickProjects(
+                userId,
+                permissionService.administersProjects(userId),
+                req.getSearchValue() == null ? "" : req.getSearchValue().trim(),
+                req.getPagination()));
     }
 
     /**

@@ -1,5 +1,7 @@
 package com.migrator.app.dto.res.account;
 
+import java.time.LocalDateTime;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -26,4 +28,15 @@ public class UserRes {
 
     /** Comma-separated system-level role names, e.g. {@code "Administrator,Auditor"}; may be null. */
     private String systemRoles;
+
+    /** How many roles the user holds - the chip row truncates, this does not. */
+    private int roleCount;
+
+    /** Projects the user is a member of. Zero means they can sign in but reach no project. */
+    private int projectCount;
+
+    /** When the account was created, and when it was last changed. Both list-only. */
+    private LocalDateTime createdDate;
+
+    private LocalDateTime modifiedDate;
 }

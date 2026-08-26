@@ -1,10 +1,13 @@
 package com.migrator.app.mapper.environment;
 
 import com.migrator.app.core.dto.res.DropdownRes;
+import com.migrator.app.dto.res.environment.EnvironmentPickRes;
 import com.migrator.app.dto.res.environment.EnvironmentRes;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 
 import java.util.List;
 
@@ -54,4 +57,31 @@ public interface EnvironmentMapper {
             order by e.display_order, e.name
             """)
     List<DropdownRes> getEnvironmentOptions(@Param("projectId") Long projectId);
+
+    @Select("""
+            select e.id            as id,
+                   e.code          as code,
+                   e.name          as name,
+                   e.production    as production,
+                   (select count(*) from db_connections c
+                     where c.environment_id = e.id and c.is_active = true) as connectionCount
+            from environments e
+            where e.project_id = #{projectId}
+              and e.is_active = true
+              and e.enabled = true
+              and (#{searchValue} = '' or e.name ilike '%' || #{searchValue} || '%'
+                                       or e.code ilike '%' || #{searchValue} || '%')
+              and (#{seesAll} = true
+                   or exists (select 1 from project_members pm
+                               where pm.user_id = #{userId}
+                                 and pm.project_id = e.project_id
+                                 and pm.is_active = true
+                                 and (pm.environment_id is null or pm.environment_id = e.id)))
+            order by e.display_order, e.name
+            """)
+    Page<EnvironmentPickRes> pickEnvironments(@Param("projectId") Long projectId,
+                                              @Param("userId") Long userId,
+                                              @Param("seesAll") boolean seesAll,
+                                              @Param("searchValue") String searchValue,
+                                              Page<EnvironmentPickRes> page);
 }

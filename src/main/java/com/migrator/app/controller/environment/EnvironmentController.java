@@ -4,6 +4,7 @@ import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.security.permission.RequiresPermission;
@@ -65,6 +66,15 @@ public class EnvironmentController extends BaseController {
         return ResponseEntity.ok(
                 successResponse(
                         environmentService.listEnvironmentOptions(projectId),
+                        Message.SUCCESS, "Environments fetched"));
+    }
+
+    @PostMapping(ApiConstants.Environment.PICKER)
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> pickEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<SearchFilter> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        environmentService.pickEnvironments(projectId, request.getData()),
                         Message.SUCCESS, "Environments fetched"));
     }
 

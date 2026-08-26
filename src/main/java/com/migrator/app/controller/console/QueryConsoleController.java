@@ -9,6 +9,7 @@ import com.migrator.app.core.security.permission.RequiresPermission;
 import com.migrator.app.dto.req.console.QueryExecReq;
 import com.migrator.app.dto.req.console.QueryHistoryFilterReq;
 import com.migrator.app.dto.req.console.QueryTabReq;
+import com.migrator.app.dto.req.console.TabOrderReq;
 import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.service.console.QueryConsoleService;
@@ -69,6 +70,16 @@ public class QueryConsoleController extends BaseController {
                 successResponse(
                         queryTabService.saveTab(projectId, request.getData()),
                         Message.SAVE, "Tab"));
+    }
+
+    /** Applies a complete tab order. Sent whole, for the reason in {@code QueryTabService}. */
+    @PostMapping(ApiConstants.Console.REORDER_TABS)
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    public ResponseEntity<GlobalApiRes<?>> reorderTabs(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<TabOrderReq> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        queryTabService.reorderTabs(projectId, request.getData()),
+                        Message.UPDATE, "Tab order"));
     }
 
     @PostMapping(ApiConstants.Console.DELETE_TAB)
