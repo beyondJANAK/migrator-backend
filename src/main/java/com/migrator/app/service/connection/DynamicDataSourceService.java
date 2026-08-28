@@ -123,6 +123,11 @@ public class DynamicDataSourceService {
                                col.data_type,
                                col.is_nullable = 'YES'              as nullable,
                                col.character_maximum_length         as max_length,
+                               -- identity_generation is null for an ordinary column, and
+                               -- `false or null` is null rather than false, so it is coalesced
+                               -- here rather than left to the driver to flatten.
+                               (col.is_generated = 'ALWAYS'
+                                or coalesce(col.identity_generation, '') = 'ALWAYS') as generated,
                                col.ordinal_position,
                                coalesce(pk.is_pk, false)            as primary_key,
                                fk.references_column
@@ -158,6 +163,7 @@ public class DynamicDataSourceService {
                         .nullable(rs.getBoolean("nullable"))
                         .primaryKey(rs.getBoolean("primary_key"))
                         .referencesColumn(rs.getString("references_column"))
+                        .generated(rs.getBoolean("generated"))
                         .maxLength(rs.getObject("max_length", Integer.class))
                         .ordinalPosition(rs.getInt("ordinal_position"))
                         .build(),

@@ -1,12 +1,15 @@
 package com.migrator.app.dto.res.profile;
 
 import com.migrator.app.enums.profile.DuplicateAction;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.WriteMode;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.util.List;
 
 /**
  * One saved table mapping, with the state of the column work underneath it.
@@ -55,4 +58,24 @@ public class TableMappingRes {
     private boolean detectDuplicateRows;
 
     private boolean validateForeignKeys;
+
+    // --- cross-table identity (docs/RELATIONSHIPS.md §2, §5, §7) ------------------------------
+
+    private String logicalEntity;
+
+    private String sourceBusinessKey;
+
+    /** Null when the mapping takes the profile's default; {@link #effectiveKeyStrategy} resolves it. */
+    private KeyStrategy keyStrategy;
+
+    /**
+     * What this mapping will actually do, with the profile's default already applied - so the
+     * screen and the engine read the same answer rather than each re-deriving the fallback.
+     */
+    private KeyStrategy effectiveKeyStrategy;
+
+    private String keySourceColumn;
+
+    /** §5 - the source tables joined into this one. Never null; empty when there are none. */
+    private List<SourceJoinRes> sourceJoins;
 }

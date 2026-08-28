@@ -1,6 +1,7 @@
 package com.migrator.app.dto.res.profile;
 
 import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.ResolvePhase;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -52,6 +53,9 @@ public class ColumnMappingRes {
     private boolean destinationPrimaryKey;
 
     private int ordinalPosition;
+
+    /** §4 - whether this column is written with the row or by a second pass. */
+    private ResolvePhase resolvePhase;
 
     /** §11 - present only for a LOOKUP mapping. */
     private LookupRuleRes lookup;

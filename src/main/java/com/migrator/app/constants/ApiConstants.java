@@ -77,6 +77,68 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String SUGGEST_COLUMN_MAPPINGS = "/{id}/tables/{tableMappingId}/columns/suggest";
     }
 
+    /**
+     * Preflight, dry run and mapping preview (slice 7). Nested under the project like everything
+     * else that touches its connections; the profile is in the path because all three are questions
+     * asked <em>about</em> a profile.
+     */
+    public static class Migration {
+        public static final String MIGRATIONS_URL = API_VERSION + "/projects/{projectId}/migrations";
+        public static final String PREFLIGHT = "/profiles/{profileId}/preflight";
+        public static final String DRY_RUN = "/profiles/{profileId}/dry-run";
+        public static final String PREVIEW = "/profiles/{profileId}/tables/{tableMappingId}/preview";
+
+        // --- slice 8, runs that really happen ---------------------------------------------------
+        public static final String START = "/profiles/{profileId}/start";
+        public static final String RUNS = "/runs";
+        public static final String RUN = "/runs/{runId}";
+        public static final String PAUSE = "/runs/{runId}/pause";
+        public static final String RESUME = "/runs/{runId}/resume";
+        public static final String CANCEL = "/runs/{runId}/cancel";
+        public static final String RELEASE_ID_MAP = "/runs/{runId}/release-identity-map";
+    }
+
+    /**
+     * The failed-record queue (slice 9). Nested under one run rather than under the project: a
+     * failed record is only meaningful beside the attempt that produced it, and retrying one resolves
+     * its foreign keys through that run's identity map.
+     */
+    public static class FailedRecord {
+        public static final String FAILED_RECORDS_URL =
+                API_VERSION + "/projects/{projectId}/migrations/runs/{runId}/failed-records";
+        public static final String SUMMARY = "/summary";
+        public static final String RECORD = "/{recordId}";
+        public static final String CORRECT = "/{recordId}/correct";
+        public static final String RETRY = "/retry";
+        public static final String DISCARD = "/discard";
+        public static final String REOPEN = "/reopen";
+        public static final String EXPORT = "/export";
+        public static final String IMPORT = "/import";
+    }
+
+    /**
+     * Excel → PostgreSQL import, the upload half (slice 11).
+     *
+     * <p>There is deliberately no "run" endpoint. A workbook is a source kind on an ordinary
+     * migration profile, so everything after the upload goes through the migration endpoints that
+     * already exist.</p>
+     */
+    public static class ExcelImport {
+        public static final String EXCEL_URL = API_VERSION + "/projects/{projectId}/excel-sources";
+        public static final String SOURCE = "/{sourceId}";
+        public static final String PREVIEW = "/{sourceId}/sheets/{sheetName}/preview";
+    }
+
+    /**
+     * Migration history (slice 10). Not nested under a project: history is asked across projects,
+     * and a path that required one first could not express the question.
+     */
+    public static class History {
+        public static final String HISTORY_URL = API_VERSION + "/history";
+        public static final String STATS = "/stats";
+        public static final String PROJECTS = "/projects";
+    }
+
     public static class Role {
         public static final String ROLES_URL = API_VERSION + "/roles";
         public static final String LIST = "/list";

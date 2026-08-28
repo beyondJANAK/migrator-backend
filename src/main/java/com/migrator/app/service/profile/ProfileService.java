@@ -17,13 +17,21 @@ import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.connection.SchemaTableRes;
 import com.migrator.app.dto.res.profile.ProfileDetailRes;
 import com.migrator.app.dto.res.profile.ProfileRes;
+import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.environment.Environment;
+import com.migrator.app.entity.excel.ExcelSource;
 import com.migrator.app.entity.profile.MigrationProfile;
+import com.migrator.app.repo.excel.ExcelSourceRepository;
+import com.migrator.app.service.migration.source.SourceHandle;
+import com.migrator.app.service.migration.source.SourceReaders;
 import com.migrator.app.entity.profile.ProfileColumnMapping;
 import com.migrator.app.entity.profile.ProfileTableMapping;
+import com.migrator.app.entity.profile.ProfileLookupRule;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.ProfileStatus;
+import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.mapper.profile.ProfileMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
@@ -32,6 +40,7 @@ import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileLookupRuleRepository;
 import com.migrator.app.repo.profile.ProfileTransformationRepository;
 import com.migrator.app.repo.profile.ProfileValidationRuleRepository;
+import com.migrator.app.repo.profile.ProfileSourceJoinRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.connection.ConnectionService;
@@ -42,8 +51,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Migration profile administration (Project_Requirement.md §5, §24) - the header, its lifecycle,
@@ -71,9 +83,13 @@ public class ProfileService {
     private final ProfileLookupRuleRepository lookupRuleRepository;
     private final ProfileTransformationRepository transformationRepository;
     private final ProfileValidationRuleRepository validationRuleRepository;
+    private final ProfileSourceJoinRepository sourceJoinRepository;
     private final ColumnRuleService columnRuleService;
+    private final SourceJoinService sourceJoinService;
     private final ProfileMapper profileMapper;
     private final ProjectRepository projectRepository;
+    private final ExcelSourceRepository excelSourceRepository;
+    private final SourceReaders readers;
     private final DbConnectionRepository dbConnectionRepository;
     private final EnvironmentRepository environmentRepository;
     private final ConnectionService connectionService;
@@ -94,9 +110,13 @@ public class ProfileService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
-        // Both must exist in this project and be reachable by the caller. Disabled is allowed:
-        // a profile can be built against a connection that is currently switched off.
-        connectionService.requireReachableConnection(projectId, req.getSourceConnectionId());
+        // The source is whichever kind the request says, and exactly one of the two references
+        // must be set. Enforced here rather than by a check constraint: a constraint spanning two
+        // nullable columns would have to be rewritten for every source kind added after this one.
+        assertSourceValid(projectId, req);
+
+        // The destination must exist in this project and be reachable by the caller. Disabled is
+        // allowed: a profile can be built against a connection that is currently switched off.
         connectionService.requireReachableConnection(projectId, req.getDestinationConnectionId());
         assertNameAvailable(projectId, req.getName(), req.getId());
 
@@ -111,20 +131,34 @@ public class ProfileService {
                     .build();
         } else {
             profile = requireProfile(projectId, req.getId());
-            connectionsChanged = !profile.getSourceConnectionId().equals(req.getSourceConnectionId())
+            // Repointing the source at a different database, a different workbook, or a different
+            // kind of source altogether all invalidate the mappings equally.
+            connectionsChanged = profile.getSourceKind() != req.getSourceKind()
+                    || !java.util.Objects.equals(
+                            profile.getSourceConnectionId(), req.getSourceConnectionId())
+                    || !java.util.Objects.equals(
+                            profile.getExcelSourceId(), req.getExcelSourceId())
                     || !profile.getDestinationConnectionId().equals(req.getDestinationConnectionId());
         }
 
         profile.setName(req.getName());
         profile.setDescription(req.getDescription());
-        profile.setSourceConnectionId(req.getSourceConnectionId());
+        profile.setSourceKind(req.getSourceKind());
+        // Only one of these is ever set, and the other is cleared rather than left behind: a stale
+        // connection id on an Excel profile is a value something will eventually read and believe.
+        profile.setSourceConnectionId(
+                req.getSourceKind().isDatabase() ? req.getSourceConnectionId() : null);
+        profile.setExcelSourceId(
+                req.getSourceKind().isDatabase() ? null : req.getExcelSourceId());
         profile.setDestinationConnectionId(req.getDestinationConnectionId());
+        profile.setKeyStrategy(req.getKeyStrategy());
         profile.setBatchSize(req.getBatchSize());
         profile.setMaxRetries(req.getMaxRetries());
         profile.setRetryDelaySeconds(req.getRetryDelaySeconds());
 
         if (connectionsChanged) {
             columnRuleService.deleteForProfile(profile.getId());
+            sourceJoinService.deleteForProfile(profile.getId());
             columnMappingRepository.deleteAllByProfile(profile.getId());
             tableMappingRepository.deleteAllByProfile(profile.getId());
             // Nothing is mapped any more, so it cannot be runnable either.
@@ -154,7 +188,7 @@ public class ProfileService {
     public ProfileDetailRes getProfileDetail(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = requireProfile(projectId, id);
-        List<TableMappingRes> tables = listTableMappings(profile.getId());
+        List<TableMappingRes> tables = listTableMappings(profile);
         return ProfileDetailRes.builder()
                 .profile(toRes(profile, tables))
                 .tables(tables)
@@ -184,10 +218,13 @@ public class ProfileService {
                 .code(nextAvailableCode(projectId, source.getCode()))
                 .name(nextAvailableName(projectId, source.getName()))
                 .description(source.getDescription())
+                .sourceKind(source.getSourceKind())
                 .sourceConnectionId(source.getSourceConnectionId())
+                .excelSourceId(source.getExcelSourceId())
                 .destinationConnectionId(source.getDestinationConnectionId())
                 .status(ProfileStatus.DRAFT)
                 .version(1)
+                .keyStrategy(source.getKeyStrategy())
                 .batchSize(source.getBatchSize())
                 .maxRetries(source.getMaxRetries())
                 .retryDelaySeconds(source.getRetryDelaySeconds())
@@ -211,6 +248,10 @@ public class ProfileService {
                     .resetSequence(original.isResetSequence())
                     .detectDuplicateRows(original.isDetectDuplicateRows())
                     .validateForeignKeys(original.isValidateForeignKeys())
+                    .logicalEntity(original.getLogicalEntity())
+                    .sourceBusinessKey(original.getSourceBusinessKey())
+                    .keyStrategy(original.getKeyStrategy())
+                    .keySourceColumn(original.getKeySourceColumn())
                     .build());
             tableIdByOriginal.put(original.getId(), copied.getId());
         }
@@ -242,10 +283,12 @@ public class ProfileService {
                     .destinationNullable(original.isDestinationNullable())
                     .destinationPrimaryKey(original.isDestinationPrimaryKey())
                     .ordinalPosition(original.getOrdinalPosition())
+                    .resolvePhase(original.getResolvePhase())
                     .build());
             columnIdByOriginal.put(original.getId(), copied.getId());
         }
         columnRuleService.copyForProfile(source.getId(), copy.getId(), columnIdByOriginal);
+        sourceJoinService.copyForProfile(source.getId(), copy.getId(), tableIdByOriginal);
 
         return copy.getId();
     }
@@ -263,7 +306,7 @@ public class ProfileService {
         if (profile.getStatus() == ProfileStatus.ACTIVE) {
             profile.setStatus(ProfileStatus.INACTIVE);
         } else {
-            List<String> blockers = activationBlockers(profile, listTableMappings(profile.getId()));
+            List<String> blockers = activationBlockers(profile, listTableMappings(profile));
             if (!blockers.isEmpty()) {
                 throw new BadRequestException(String.join(" ", blockers));
             }
@@ -281,6 +324,7 @@ public class ProfileService {
         // and leaving them behind would slowly fill the table with rows nothing can reach. The
         // rules go first - they hang off the column mappings about to disappear.
         columnRuleService.deleteForProfile(id);
+        sourceJoinService.deleteForProfile(id);
         columnMappingRepository.deleteAllByProfile(id);
         tableMappingRepository.deleteAllByProfile(id);
         profileRepository.deleteById(id);
@@ -293,6 +337,7 @@ public class ProfileService {
         lookupRuleRepository.deleteAllByProject(projectId);
         transformationRepository.deleteAllByProject(projectId);
         validationRuleRepository.deleteAllByProject(projectId);
+        sourceJoinRepository.deleteAllByProject(projectId);
         columnMappingRepository.deleteAllByProject(projectId);
         tableMappingRepository.deleteAllByProject(projectId);
         profileRepository.deleteAllByProject(projectId);
@@ -300,9 +345,28 @@ public class ProfileService {
 
     // --- schema reads, for the mapping screens ---------------------------------------------
 
+    /**
+     * The datasets the profile's source offers - tables, or the sheets of a workbook.
+     *
+     * <p>Routed through the reader rather than straight to the connection service, so the mapping
+     * editor lists sheets for an Excel profile without knowing that is what it is doing. Row counts
+     * are what the reader can say: exact for a sheet, the planner's estimate for a table.</p>
+     */
     public List<SchemaTableRes> listSourceTables(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return connectionService.listTables(projectId, requireProfile(projectId, id).getSourceConnectionId());
+        MigrationProfile profile = requireProfile(projectId, id);
+        if (profile.getSourceKind().isDatabase()) {
+            return connectionService.listTables(projectId, profile.getSourceConnectionId());
+        }
+        SourceHandle source = sourceOf(profile);
+        return readers.forSource(source).listDatasets(source).stream()
+                .map(name -> SchemaTableRes.builder()
+                        .tableName(name)
+                        .estimatedRows(readers.forSource(source).estimateRows(source,
+                                com.migrator.app.dto.res.profile.TableMappingRes.builder()
+                                        .sourceTable(name).build()))
+                        .build())
+                .toList();
     }
 
     public List<SchemaTableRes> listDestinationTables(Long projectId, Long id) {
@@ -313,8 +377,59 @@ public class ProfileService {
 
     public List<SchemaColumnRes> listSourceColumns(Long projectId, Long id, String tableName) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return connectionService.listColumns(
-                projectId, requireProfile(projectId, id).getSourceConnectionId(), tableName);
+        MigrationProfile profile = requireProfile(projectId, id);
+        if (profile.getSourceKind().isDatabase()) {
+            return connectionService.listColumns(projectId, profile.getSourceConnectionId(), tableName);
+        }
+        SourceHandle source = sourceOf(profile);
+        return readers.forSource(source).describe(source, tableName);
+    }
+
+    /**
+     * The profile's source as a handle a reader can use.
+     *
+     * <p>Public because preflight and the engine need the same resolution, and two places computing
+     * it independently is how they end up disagreeing about which workbook a profile reads.</p>
+     */
+    public SourceHandle sourceOf(MigrationProfile profile) {
+        if (profile.getSourceKind().isDatabase()) {
+            return SourceHandle.ofDatabase(EntityLookupUtil.findByIdOrThrow(
+                    dbConnectionRepository, profile.getSourceConnectionId(), "Source connection"));
+        }
+        return SourceHandle.ofExcel(EntityLookupUtil.findByIdOrThrow(
+                excelSourceRepository, profile.getExcelSourceId(), "Uploaded workbook"));
+    }
+
+    /**
+     * Exactly one source, of the kind the request names.
+     *
+     * <p>A request that sets neither, or sets both, is refused rather than quietly resolved by
+     * precedence. "Whichever one is set wins" is the rule that silently keeps a stale connection id
+     * on a profile somebody switched to Excel.</p>
+     */
+    private void assertSourceValid(Long projectId, ProfileReq req) {
+        if (req.getSourceKind() == null) {
+            throw new BadRequestException("Say what this profile reads from.");
+        }
+        if (req.getSourceKind().isDatabase()) {
+            if (req.getSourceConnectionId() == null) {
+                throw new BadRequestException("A database profile needs a source connection.");
+            }
+            connectionService.requireReachableConnection(projectId, req.getSourceConnectionId());
+            return;
+        }
+        if (req.getExcelSourceId() == null) {
+            throw new BadRequestException("An Excel profile needs an uploaded workbook.");
+        }
+        ExcelSource workbook = EntityLookupUtil.findByIdOrThrow(
+                excelSourceRepository, req.getExcelSourceId(), "Uploaded workbook");
+        if (!workbook.getProjectId().equals(projectId)) {
+            throw new ResourceNotFoundException("Uploaded workbook not found.");
+        }
+        if (workbook.getParseError() != null) {
+            throw new BadRequestException(workbook.getFileName() + " could not be read: "
+                    + workbook.getParseError());
+        }
     }
 
     public List<SchemaColumnRes> listDestinationColumns(Long projectId, Long id, String tableName) {
@@ -331,12 +446,33 @@ public class ProfileService {
      * the caller cannot see is not their business.
      */
     public MigrationProfile requireProfile(Long projectId, Long id) {
+        MigrationProfile profile = loadProfile(projectId, id);
+        // An Excel-sourced profile has no source connection to be reachable; its workbook is scoped
+        // to the project, which the caller has already been checked against.
+        if (profile.getSourceKind().isDatabase()) {
+            assertConnectionReachable(projectId, profile.getSourceConnectionId());
+        }
+        assertConnectionReachable(projectId, profile.getDestinationConnectionId());
+        return profile;
+    }
+
+    /**
+     * The same load <b>without</b> the caller-reachability check, for the migration engine.
+     *
+     * <p>Not a loosening of the rule - a relocation of it. The reachability check asks "may the
+     * person making this request point a migration at these connections", and it is answered when a
+     * run is <em>started</em>, on the request thread, by {@link #requireProfile}. The engine picks
+     * the run up later on a background thread where there is no request and no current user, so
+     * asking again there cannot mean anything: {@code AuthenticatedUser} is request-scoped, and
+     * dereferencing it off a request thread throws rather than denying.</p>
+     *
+     * <p>Only the engine may call this, and only for a run whose start was already authorised.</p>
+     */
+    public MigrationProfile loadProfile(Long projectId, Long id) {
         MigrationProfile profile = EntityLookupUtil.findByIdOrThrow(profileRepository, id, "Migration profile");
         if (!profile.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration profile not found.");
         }
-        assertConnectionReachable(projectId, profile.getSourceConnectionId());
-        assertConnectionReachable(projectId, profile.getDestinationConnectionId());
         return profile;
     }
 
@@ -347,13 +483,22 @@ public class ProfileService {
         profileRepository.save(profile);
     }
 
-    /** Table mappings with their column counts, in one pass rather than a query per row. */
-    public List<TableMappingRes> listTableMappings(Long profileId) {
+    /**
+     * Table mappings with their column counts and joined sources, in three queries rather than
+     * three per row.
+     *
+     * <p>Takes the profile rather than its id because the key strategy is a fallback: a mapping
+     * that has not chosen one does whatever the profile says, and resolving that here means the
+     * screen and the engine read one answer instead of each re-deriving it.</p>
+     */
+    public List<TableMappingRes> listTableMappings(MigrationProfile profile) {
+        Long profileId = profile.getId();
         Map<Long, long[]> counts = new HashMap<>();
         for (Object[] row : columnMappingRepository.countByProfileGroupedByTableMapping(profileId)) {
             counts.put(((Number) row[0]).longValue(),
                     new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()});
         }
+        Map<Long, List<SourceJoinRes>> joins = sourceJoinService.loadForProfile(profileId);
 
         List<TableMappingRes> result = new ArrayList<>();
         for (ProfileTableMapping mapping : tableMappingRepository.findByProfile(profileId)) {
@@ -375,6 +520,13 @@ public class ProfileService {
                     .resetSequence(mapping.isResetSequence())
                     .detectDuplicateRows(mapping.isDetectDuplicateRows())
                     .validateForeignKeys(mapping.isValidateForeignKeys())
+                    .logicalEntity(mapping.getLogicalEntity())
+                    .sourceBusinessKey(mapping.getSourceBusinessKey())
+                    .keyStrategy(mapping.getKeyStrategy())
+                    .effectiveKeyStrategy(mapping.getKeyStrategy() == null
+                            ? profile.getKeyStrategy() : mapping.getKeyStrategy())
+                    .keySourceColumn(mapping.getKeySourceColumn())
+                    .sourceJoins(joins.getOrDefault(mapping.getId(), List.of()))
                     .build());
         }
         return result;
@@ -404,15 +556,64 @@ public class ProfileService {
             }
         }
 
+        blockers.addAll(identityBlockers(profile, included));
+
         // A profile pointing at a connection that has since been deleted cannot run, and saying so
         // here is far better than the run failing on connect.
-        if (EntityLookupUtil.findByIdOrNull(dbConnectionRepository, profile.getSourceConnectionId()) == null) {
-            blockers.add("The source connection no longer exists.");
+        if (profile.getSourceKind().isDatabase()) {
+            if (EntityLookupUtil.findByIdOrNull(
+                    dbConnectionRepository, profile.getSourceConnectionId()) == null) {
+                blockers.add("The source connection no longer exists.");
+            }
+        } else if (EntityLookupUtil.findByIdOrNull(
+                excelSourceRepository, profile.getExcelSourceId()) == null) {
+            blockers.add("The uploaded workbook this profile reads from no longer exists.");
         }
         if (EntityLookupUtil.findByIdOrNull(dbConnectionRepository, profile.getDestinationConnectionId()) == null) {
             blockers.add("The destination connection no longer exists.");
         }
         return blockers;
+    }
+
+    /**
+     * What the cross-table identity configuration still owes (docs/RELATIONSHIPS.md §2, §3).
+     *
+     * <p>These are reported here rather than refused on save because every one of them is a
+     * legitimate half-finished state. Excluding a table mapping while its entity is still
+     * referenced, or referencing an entity before the mapping that produces it has been included,
+     * is how someone works through a profile a table at a time. What must not happen is running
+     * it: a reference resolving to nothing does not fail once, it fails on every row.</p>
+     */
+    private List<String> identityBlockers(MigrationProfile profile, List<TableMappingRes> included) {
+        List<ProfileLookupRule> rules = lookupRuleRepository.findByProfile(profile.getId()).stream()
+                .filter(rule -> rule.getResolveVia() == ResolveVia.IDENTITY_MAP)
+                .toList();
+        if (rules.isEmpty()) {
+            return List.of();
+        }
+
+        // Only the included mappings can produce anything - an excluded one writes no rows, so it
+        // records no keys, so a reference to its entity has nothing to resolve against.
+        Set<String> produced = new HashSet<>();
+        for (TableMappingRes table : included) {
+            if (table.getLogicalEntity() != null) {
+                produced.add(table.getLogicalEntity().trim().toLowerCase());
+            }
+        }
+
+        Set<String> unresolvable = new LinkedHashSet<>();
+        for (ProfileLookupRule rule : rules) {
+            String entity = rule.getSourceEntity();
+            if (entity == null || !produced.contains(entity.trim().toLowerCase())) {
+                unresolvable.add(entity == null ? "an unnamed entity" : entity.trim());
+            }
+        }
+        if (unresolvable.isEmpty()) {
+            return List.of();
+        }
+        return List.of("Columns resolve against " + String.join(", ", unresolvable)
+                + ", which no included table mapping produces. Include the mapping that writes it, "
+                + "or point those columns somewhere else.");
     }
 
     /**
@@ -438,20 +639,34 @@ public class ProfileService {
                 .code(profile.getCode())
                 .name(profile.getName())
                 .description(profile.getDescription())
+                .sourceKind(profile.getSourceKind())
                 .sourceConnectionId(profile.getSourceConnectionId())
+                .excelSourceId(profile.getExcelSourceId())
                 .sourceConnectionName(source == null ? null : source.getName())
                 .sourceEnvironmentName(environmentNameOf(source))
                 .destinationConnectionId(profile.getDestinationConnectionId())
                 .destinationConnectionName(destination == null ? null : destination.getName())
                 .destinationEnvironmentName(environmentNameOf(destination))
+                .destinationProduction(isProduction(destination))
                 .status(profile.getStatus())
                 .version(profile.getVersion())
+                .keyStrategy(profile.getKeyStrategy())
                 .batchSize(profile.getBatchSize())
                 .maxRetries(profile.getMaxRetries())
                 .retryDelaySeconds(profile.getRetryDelaySeconds())
                 .tableCount(tables.size())
                 .includedTableCount(tables.stream().filter(TableMappingRes::isIncluded).count())
                 .build();
+    }
+
+    /** Whether this connection's environment is marked production (§23). */
+    private boolean isProduction(DbConnection connection) {
+        if (connection == null) {
+            return false;
+        }
+        Environment environment = EntityLookupUtil.findByIdOrNull(
+                environmentRepository, connection.getEnvironmentId());
+        return environment != null && environment.isProduction();
     }
 
     private String environmentNameOf(DbConnection connection) {

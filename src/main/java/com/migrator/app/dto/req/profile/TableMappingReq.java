@@ -1,12 +1,16 @@
 package com.migrator.app.dto.req.profile;
 
 import com.migrator.app.enums.profile.DuplicateAction;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.WriteMode;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+
+import java.util.List;
 
 /** One source-table-to-destination-table pair (Project_Requirement.md §8). */
 @Getter
@@ -52,4 +56,29 @@ public class TableMappingReq {
     private boolean detectDuplicateRows;
 
     private boolean validateForeignKeys;
+
+    // --- cross-table identity (docs/RELATIONSHIPS.md §2, §5, §7) ------------------------------
+
+    /** What this mapping produces in data terms - {@code customer}. Optional. */
+    @Size(max = 100)
+    private String logicalEntity;
+
+    /** The source columns identifying one instance of it, comma-separated. */
+    @Size(max = 500)
+    private String sourceBusinessKey;
+
+    /** Null means "whatever the profile's default says". */
+    private KeyStrategy keyStrategy;
+
+    /** Read only when {@link #keyStrategy} is FROM_SOURCE_COLUMN. */
+    @Size(max = 128)
+    private String keySourceColumn;
+
+    /**
+     * §5 - source tables joined into this one so a widening mapping composes its row in one read.
+     * Whole-list like the mappings themselves: null and empty both mean "no joins", and anything
+     * absent from the list is deleted.
+     */
+    @Valid
+    private List<SourceJoinReq> sourceJoins;
 }

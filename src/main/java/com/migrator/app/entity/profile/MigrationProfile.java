@@ -1,6 +1,8 @@
 package com.migrator.app.entity.profile;
 
 import com.migrator.app.core.base.entity.AuditActiveEntity;
+import com.migrator.app.enums.profile.KeyStrategy;
+import com.migrator.app.enums.profile.SourceKind;
 import com.migrator.app.enums.profile.ProfileStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -64,8 +66,35 @@ public class MigrationProfile extends AuditActiveEntity {
     private String description;
 
     /** The database rows are read from. */
-    @Column(name = "source_connection_id", nullable = false)
+    /**
+     * What this profile reads from (platform review §8).
+     *
+     * <p>Defaults to {@code DATABASE}, which is what every profile written before slice 11 is, and
+     * what the migration script backfills them to. The two columns below are conditionally required
+     * on it - and that condition is enforced in {@code ProfileService}, not by the schema, because a
+     * check constraint spanning two nullable columns is the kind of thing that blocks a later source
+     * kind for no benefit.</p>
+     */
+    @Column(name = "source_kind", nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private SourceKind sourceKind = SourceKind.DATABASE;
+
+    /**
+     * Required when {@link #sourceKind} is {@code DATABASE}, and null otherwise.
+     *
+     * <p>Nullable as of slice 11. It was {@code NOT NULL}, which built "the source is a PostgreSQL
+     * database" into the profile table itself and left Excel import with a choice between a parallel
+     * profile table and a column the schema calls mandatory that the code quietly treats as
+     * optional. The review called that out as the one architectural point contradicting already-built
+     * schema; this is the correction.</p>
+     */
+    @Column(name = "source_connection_id")
     private Long sourceConnectionId;
+
+    /** Required when {@link #sourceKind} is {@code EXCEL}, and null otherwise. */
+    @Column(name = "excel_source_id")
+    private Long excelSourceId;
 
     /** The database rows are written to. May be the same one - copying between schemas is valid. */
     @Column(name = "destination_connection_id", nullable = false)
@@ -80,6 +109,19 @@ public class MigrationProfile extends AuditActiveEntity {
     @Column(name = "version", nullable = false)
     @Builder.Default
     private int version = 1;
+
+    /**
+     * The default answer to "where does the destination's primary key come from" (RELATIONSHIPS §7)
+     * for every table mapping that does not override it.
+     *
+     * <p>A default rather than the setting itself, because a single run routinely preserves ids for
+     * small reference tables and lets the destination generate them for the large ones. Stating it
+     * once here is what keeps the per-table field empty on the tables where it does not matter.</p>
+     */
+    @Column(name = "key_strategy", nullable = false, length = 30)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private KeyStrategy keyStrategy = KeyStrategy.DESTINATION_GENERATED;
 
     /** Rows per insert batch (§5 "Batch size"); the engine reads and writes in these steps. */
     @Column(name = "batch_size", nullable = false)

@@ -2,6 +2,7 @@ package com.migrator.app.entity.profile;
 
 import com.migrator.app.core.base.entity.AuditActiveEntity;
 import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.ResolvePhase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -115,6 +116,16 @@ public class ProfileColumnMapping extends AuditActiveEntity {
     @Column(name = "destination_primary_key", nullable = false)
     @Builder.Default
     private boolean destinationPrimaryKey = false;
+
+    /**
+     * When this column is written (docs/RELATIONSHIPS.md §4). Deferring is how a cycle - a
+     * self-reference, or two tables pointing at each other - is written at all: insert the row with
+     * this column null, then fill it once every row exists.
+     */
+    @Column(name = "resolve_phase", nullable = false, length = 20)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private ResolvePhase resolvePhase = ResolvePhase.IMMEDIATE;
 
     /** Destination column order, so the editor lists columns the way the table declares them. */
     @Column(name = "ordinal_position", nullable = false)

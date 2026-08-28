@@ -2,6 +2,7 @@ package com.migrator.app.entity.profile;
 
 import com.migrator.app.core.base.entity.AuditActiveEntity;
 import com.migrator.app.enums.profile.DuplicateAction;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.WriteMode;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -101,6 +102,44 @@ public class ProfileTableMapping extends AuditActiveEntity {
     @Column(name = "reset_sequence", nullable = false)
     @Builder.Default
     private boolean resetSequence = false;
+
+    // --- cross-table identity (docs/RELATIONSHIPS.md §2, §7) ----------------------------------
+
+    /**
+     * What this mapping produces, in data terms rather than storage terms - {@code customer},
+     * {@code order}. Mappings that produce the same conceptual thing share the name, even across
+     * different source tables or different destination tables, and that is what fan-in and
+     * many-to-many resolve against: the physical table name cannot, because two tables feeding one
+     * destination have two of them.
+     *
+     * <p>Optional. A table nothing references and that references nothing needs no entity, and
+     * making every mapping declare one would be ceremony on the common case.</p>
+     */
+    @Column(name = "logical_entity", length = 100)
+    private String logicalEntity;
+
+    /**
+     * The source columns that identify one instance of {@link #logicalEntity}, comma-separated -
+     * {@code order_number}, or {@code student_code, course_code}.
+     *
+     * <p>This is what survives a key type change, because it is content rather than storage: there
+     * is no arithmetic mapping a {@code uuid} onto a {@code bigint}, but {@code order_number} means
+     * the same thing on both sides. Every reference to this entity resolves through it.</p>
+     */
+    @Column(name = "source_business_key", length = 500)
+    private String sourceBusinessKey;
+
+    /**
+     * Overrides the profile's {@code keyStrategy} for this table. Null means "whatever the profile
+     * says", which is the answer for most tables - see {@link KeyStrategy}.
+     */
+    @Column(name = "key_strategy", length = 30)
+    @Enumerated(EnumType.STRING)
+    private KeyStrategy keyStrategy;
+
+    /** Which source column supplies the key, for {@link KeyStrategy#FROM_SOURCE_COLUMN} only. */
+    @Column(name = "key_source_column", length = 128)
+    private String keySourceColumn;
 
     // --- table-scoped validation (§13) --------------------------------------------------------
 

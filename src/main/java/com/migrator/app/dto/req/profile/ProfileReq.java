@@ -1,11 +1,13 @@
 package com.migrator.app.dto.req.profile;
 
+import com.migrator.app.enums.profile.KeyStrategy;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import com.migrator.app.enums.profile.SourceKind;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -35,11 +37,32 @@ public class ProfileReq {
     @Size(max = 500)
     private String description;
 
-    @NotNull
+    /**
+     * What this profile reads from.
+     *
+     * <p>Decides which of the two references below is required — which is why
+     * {@code sourceConnectionId} lost its own {@code @NotNull} here: it is mandatory for a database
+     * profile and meaningless for an Excel one, and a bean-validation annotation cannot say that.
+     * {@code ProfileService.assertSourceValid} does, with a message naming the missing thing.</p>
+     */
+    @NotNull(message = "Say what this profile reads from.")
+    private SourceKind sourceKind = SourceKind.DATABASE;
+
+    /** Required when {@link #sourceKind} is DATABASE; ignored and cleared otherwise. */
     private Long sourceConnectionId;
+
+    /** Required when {@link #sourceKind} is EXCEL; ignored and cleared otherwise. */
+    private Long excelSourceId;
 
     @NotNull
     private Long destinationConnectionId;
+
+    /**
+     * The default answer to where the destination's primary key comes from
+     * (docs/RELATIONSHIPS.md §7); a table mapping may override it.
+     */
+    @NotNull
+    private KeyStrategy keyStrategy = KeyStrategy.DESTINATION_GENERATED;
 
     /** Rows per batch. The ceiling is a memory guard - a batch is held in memory before it is written. */
     @Min(1)

@@ -6,7 +6,8 @@ against keys that did not exist when the run started.
 
 Slices 5 and 6 built the config for **one source table paired with one destination table**.
 That covers most real migrations. This document covers the rest, and it is the design of
-record for slices 6.5, 7 and 8 — nothing here is built yet.
+record for slices 6.5, 7 and 8. **Slice 6.5 is now built** — every field named below exists,
+is validated on save, and is editable in the wizard; nothing in slices 7 and 8 is.
 
 A later platform review refined three things written below; where it did, the section says so and
 `PLATFORM_REVIEW.md` carries the reasoning. In short: `key_strategy` belongs per destination table
@@ -213,10 +214,34 @@ large ones, and a profile-wide switch cannot express that.
 
 | Where | What |
 |---|---|
-| Slice 6.5 (config) | `logical_entity`, `source_business_key`, `resolve_via`, `source_entity`, `resolve_phase`, per-table `key_strategy`; `profile_source_joins`; validation and wizard UI |
+| Slice 6.5 (config) | **Built.** `logical_entity`, `source_business_key`, `resolve_via`, `source_entity`, `resolve_phase`, per-table `key_strategy` over a profile-level default, `key_source_column`; `profile_source_joins`; validation and wizard UI. Schema in `database/Slice6_5_Identity.sql` |
 | Slice 7 (dry run) | validate business keys are present and unique; report unresolvable lookups and foreign key cycles *before* anything is written |
-| Slice 8 (engine) | `migration_id_map` + LRU; two-phase writer; cycle refusal in `TableOrderResolver`; row-expanding reader for §6(b) |
+| Slice 8 (engine) | **Mostly built.** `migration_id_map` with a bounded LRU, the two-phase deferred writer, and cycle refusal in `TableOrderResolver` (built in slice 7) are all done and verified against a bigint-keyed source migrating into a uuid-keyed destination. The **row-expanding reader for §6(b) is not built** - it multiplies rows and so changes the core loop and its progress accounting, and it needs config that does not exist yet (a column and a separator on the table mapping) |
 
 Slice 6.5 is config only and lands before dry run on purpose: slice 7's whole value is
 catching these problems without writing, and it cannot catch what the profile has no way to
 express.
+
+---
+
+## What slice 6.5 actually settled
+
+Four things came out differently from the sketch above, and the code is the record:
+
+- **`key_strategy` is enforced against `write_mode`.** They describe the same decision about the
+  same table — one settles what gets written, the other settles what everything referencing it
+  expects to find — so a mapping where they disagree is refused rather than resolved by precedence.
+  `PRESERVE_SOURCE` and `INSERT_WITH_IDS` now imply each other.
+- **`logical_entity` and `source_business_key` are refused apart.** An entity with no business key
+  is a name nothing can resolve through; a business key with no entity identifies nothing.
+- **Mappings sharing an entity must agree on the key's arity, not its column names.**
+  `customers_2023.email` and `customers_2024.email_address` are the same key seen twice, and the
+  hash is over the tuple — so what is checked is the number of parts. A two-part key hashed against
+  a one-part key does not miss loudly; it misses on every row.
+- **A referenced entity that is merely excluded is an activation blocker, not a save error.**
+  Only a name that appears nowhere in the profile is refused outright, because that is a typo and
+  nothing else. Working through a profile a table at a time is not.
+
+`ProfileLookupRule.lookup_table`, `match_column` and `return_column` also stopped being NOT NULL,
+since an identity-map lookup has no table to search. Hibernate will not drop a NOT NULL of its own
+accord, which is what `database/Slice6_5_Identity.sql` is for.

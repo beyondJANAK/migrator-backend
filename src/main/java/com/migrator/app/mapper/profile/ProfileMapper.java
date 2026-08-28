@@ -30,14 +30,19 @@ public interface ProfileMapper {
                    p.code                      as code,
                    p.name                      as name,
                    p.description               as description,
+                   p.source_kind               as sourceKind,
                    p.source_connection_id      as sourceConnectionId,
+                   p.excel_source_id           as excelSourceId,
+                   x.file_name                 as excelFileName,
                    sc.name                     as sourceConnectionName,
                    se.name                     as sourceEnvironmentName,
                    p.destination_connection_id as destinationConnectionId,
                    dc.name                     as destinationConnectionName,
                    de.name                     as destinationEnvironmentName,
+                   coalesce(de.production, false) as destinationProduction,
                    p.status                    as status,
                    p.version                   as version,
+                   p.key_strategy              as keyStrategy,
                    p.batch_size                as batchSize,
                    p.max_retries               as maxRetries,
                    p.retry_delay_seconds       as retryDelaySeconds,
@@ -47,6 +52,7 @@ public interface ProfileMapper {
                      where m.profile_id = p.id and m.is_active = true
                        and m.included = true)                             as includedTableCount
             from migration_profiles p
+            left join excel_sources x on x.id = p.excel_source_id and x.is_active = true
             left join db_connections sc on sc.id = p.source_connection_id and sc.is_active = true
             left join environments se on se.id = sc.environment_id
             left join db_connections dc on dc.id = p.destination_connection_id and dc.is_active = true

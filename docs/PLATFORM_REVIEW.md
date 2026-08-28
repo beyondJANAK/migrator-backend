@@ -318,13 +318,86 @@ Deliberately **not** changed, with the reason:
 
 ---
 
+## Decisions made while building slice 7
+
+**Custom expressions are sandboxed, and the sandbox was chosen by testing rather than by reading.**
+`TransformationType.CUSTOM_EXPRESSION` evaluates SpEL saved in a profile. A full SpEL context
+resolves `T(...)` type references and constructors, so that expression would be arbitrary code
+running as the application — including access to the key that decrypts every other connection's
+credentials. It runs in a `SimpleEvaluationContext` instead.
+
+`withInstanceMethods()` is on. Without it `#value.toUpperCase()` does not work and the feature is
+not one anybody would use; with it, the usual escape (`#value.getClass().forName(...)`) is still
+refused, because that context blocks `getClass()` specifically. All three routes —
+`T(java.lang.Runtime)`, `new java.io.File(...)`, `#value.getClass()` — were checked against the
+running code rather than assumed from the documentation.
+
+**The dry run is sampled and says so.** A dry run over ten million rows inside one HTTP request is
+not a feature. A bounded number of rows per table is read (default 200, ceiling 5,000) and the
+report keeps `sampledRows` and `estimatedTotalRows` as separate numbers so a sample can never be
+presented as a census. The time estimate is stated as excluding the writes, which are most of a real
+run's work.
+
+**Nothing about a dry run is persisted.** It is a question about a profile as it stands, and its
+answer stops being true the moment either schema changes. A stored copy would look authoritative and
+quietly go stale. Runs that really happened belong to slice 8, and their history to slice 10.
+
+**The preview is not gated on preflight passing.** It is opened from the mapping editor and is most
+useful while a profile is unfinished; refusing it because some *other* table mapping has no columns
+yet would withhold the tool exactly when it is wanted. Only the previewed table's own source has to
+be readable.
+
+---
+
+## Decisions made while building slice 8
+
+**§38 atomic-per-logical-record was not adopted, and the engine says so.** The review asks that one
+source record producing a customer, an address and a phone commits as one transaction or not at all.
+That is not achievable in a table-at-a-time engine, and table-at-a-time is what foreign-key ordering
+requires: parents are written before children, so the fragments of one source record are necessarily
+written in different passes, often minutes apart. The guarantee actually kept is one level down -
+**each row is atomic, and a batch commits together with the identity-map rows for that batch**.
+Recorded here rather than left as a claim the code does not honour. A record-oriented engine that
+could keep §38 is a different architecture, not a refinement of this one.
+
+**The identity map's transaction boundary is load-bearing.** The destination writes and the
+identity-map rows for the same batch commit together. If they could commit separately, a crash
+between the two would leave rows in the destination the map has no record of, and the next attempt
+would write them again - exactly the duplication the map exists to prevent.
+
+**Three bugs found by running it rather than by reading it**, each of which passed compilation and
+review:
+
+- *Pause never took effect.* The engine saved the whole run entity after every batch, writing back
+  the status it had read minutes earlier - so a `PAUSING` request landed and was overwritten by the
+  next batch. Counts and status are now written by separate targeted updates, because two threads
+  own different columns of that row.
+- *Keyset paging defeated its own index.* Comparing `id::text > ?` makes one statement serve a
+  `bigint`, a `uuid` and a natural key - and makes the predicate unindexable, so every batch became
+  a sequential scan and a sort: precisely the degradation keyset paging exists to avoid,
+  reintroduced by the code meant to implement it. The checkpoint is now cast to the column's type
+  rather than the column to text. Verified with `EXPLAIN` on a 62,000-row table: index-only scan.
+- *The engine dereferenced a request-scoped bean.* `AuthenticatedUser` is request-scoped and the
+  orchestrator runs on the migration executor, where there is no request. Authorization belongs at
+  the API boundary and now stays there: `PreflightService.resolveForEngine` skips the
+  caller-reachability check, which was already answered when the run was started.
+
+**A latent defect from slice 6, found the same way.** Hibernate writes a `CHECK` constraint listing
+an enum's values when it first creates a column and never revises one afterwards, so
+`profile_column_mappings.mapping_type` still permitted only the five values `ColumnMappingType` had
+before `LOOKUP` was added. **Lookup column mappings have never been saveable on any database created
+before slice 6.** Repaired in `database/Slice8_MigrationEngine.sql`. Every other enum-backed check
+constraint in the schema was audited at the same time and is current.
+
+---
+
 ## What each future slice now owes
 
 | Slice | Added by this review |
 |---|---|
-| 6.5 config | `key_strategy` moves to per-table with a profile default, and gains `FROM_SOURCE_COLUMN` |
-| 7 dry run | preflight as its own step run before **every** execution; typed error categories; a mapping preview endpoint sharing the dry-run code path; refuse unsupported PostgreSQL types by name |
-| 8 engine | keyset pagination, never OFFSET; identity map doubles as the idempotency ledger; atomic-per-logical-record commit; mapping snapshot on the run; production destinations require recorded approval; `CONDITIONAL` mapping type; `DuplicateAction.UPDATE_EXISTING` / `INSERT_ANYWAY`; profile-level null tokens; locale-explicit number cleaning |
+| 6.5 config | **Done.** `key_strategy` is per-table over a profile default and gained `FROM_SOURCE_COLUMN`; it is now also refused when it disagrees with `write_mode`, since the two describe one decision |
+| 7 dry run | **Done.** Preflight is its own endpoint (`PreflightService`) returning a closed set of `PreflightCheck` codes; every finding carries a `MigrationErrorCategory`; the preview shares `RowComposer`/`RowTransformer`/`RowValidator` with the dry run; `PostgresTypeSupport` refuses arrays and flags enums, JSON, bytea, XML, money and tz-aware times by name. `TableOrderResolver` was pulled forward from slice 8, since a dry run that cannot report a foreign-key cycle is not worth much |
+| 8 engine | **Mostly done.** Keyset paging (verified index-only on a real table), identity map as idempotency ledger, mapping snapshot on the run, recorded production approval, batch checkpointing, pause/resume/cancel, two-phase deferred writes. **Not done and still owed:** the row-expanding reader for RELATIONSHIPS §6(b), `CONDITIONAL` mapping type, `DuplicateAction.UPDATE_EXISTING` / `INSERT_ANYWAY`, profile-level null tokens, locale-explicit number cleaning, optional parallelism. Atomic-per-logical-record was **not** adopted - see below |
 | 9 failed records | the full `migration_failed_record` shape from §13; primary vs dependency failures; automatic re-queue of dependents on parent retry; corrections stored as overrides, never written to the source; append-only correction and retry history |
 | 11 Excel | widen the profile with `source_kind` and a reader interface first; the engine must not branch on source kind |
 | 12 reports | post-migration reconciliation — row counts per logical entity plus configurable checksum columns |

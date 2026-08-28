@@ -19,6 +19,10 @@ import com.migrator.app.dto.res.profile.TableMappingSuggestionRes;
 import com.migrator.app.entity.profile.MigrationProfile;
 import com.migrator.app.entity.profile.ProfileColumnMapping;
 import com.migrator.app.entity.profile.ProfileTableMapping;
+import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.KeyStrategy;
+import com.migrator.app.enums.profile.ResolvePhase;
+import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.service.connection.ConnectionService;
@@ -63,6 +67,7 @@ public class MappingService {
     private final ProfileService profileService;
     private final ConnectionService connectionService;
     private final ColumnRuleService columnRuleService;
+    private final SourceJoinService sourceJoinService;
     private final NameMatcher nameMatcher;
     private final TypeCompatibility typeCompatibility;
     private final String className = this.getClass().getName();
@@ -72,7 +77,7 @@ public class MappingService {
     public List<TableMappingRes> listTableMappings(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
-        return profileService.listTableMappings(profile.getId());
+        return profileService.listTableMappings(profile);
     }
 
     /** Replaces the profile's table mapping with the submitted list. */
@@ -87,6 +92,12 @@ public class MappingService {
             throw new BadRequestException("A profile may map at most " + MAX_TABLE_MAPPINGS + " tables.");
         }
         assertDistinctTablePairs(submitted);
+        // Everything is checked before anything is written, so a rejected list leaves the profile
+        // exactly as it was rather than half-applied.
+        submitted.forEach(this::assertWriteModeValid);
+        submitted.forEach(row -> assertIdentityValid(row, profile));
+        submitted.forEach(sourceJoinService::assertJoinsValid);
+        assertEntitiesAgree(submitted);
 
         List<ProfileTableMapping> existing = tableMappingRepository.findByProfile(profile.getId());
         Set<Long> keptIds = new HashSet<>();
@@ -107,7 +118,6 @@ public class MappingService {
             mapping.setDestinationSchema(blankToNull(row.getDestinationSchema()));
             mapping.setDestinationTable(row.getDestinationTable().trim());
             mapping.setIncluded(row.isIncluded());
-            assertWriteModeValid(row);
             mapping.setWriteMode(row.getWriteMode());
             mapping.setKeyColumns(blankToNull(row.getKeyColumns()));
             mapping.setDuplicateAction(row.getDuplicateAction());
@@ -117,20 +127,31 @@ public class MappingService {
             // The list's own order is the execution order - the screen reorders by dragging rows,
             // and a separate number the user also has to keep straight would only disagree with it.
             mapping.setExecutionOrder(order++);
-            keptIds.add(tableMappingRepository.save(mapping).getId());
+            mapping.setLogicalEntity(blankToNull(row.getLogicalEntity()));
+            mapping.setSourceBusinessKey(normaliseCsv(row.getSourceBusinessKey()));
+            mapping.setKeyStrategy(row.getKeyStrategy());
+            mapping.setKeySourceColumn(blankToNull(row.getKeySourceColumn()));
+
+            Long savedId = tableMappingRepository.save(mapping).getId();
+            // Joins are written in the same transaction as the mapping they widen: column mappings
+            // name their columns by alias, so a mapping saved without them describes a source that
+            // does not exist.
+            sourceJoinService.replaceJoins(profile.getId(), savedId, row);
+            keptIds.add(savedId);
         }
 
         // Anything the client did not send back is gone, along with the columns under it.
         for (ProfileTableMapping stale : existing) {
             if (!keptIds.contains(stale.getId())) {
                 columnRuleService.deleteForTableMapping(stale.getId());
+                sourceJoinService.deleteForTableMapping(stale.getId());
                 columnMappingRepository.deleteAllByTableMapping(stale.getId());
                 tableMappingRepository.deletePermanentlyById(stale.getId());
             }
         }
 
         profileService.bumpVersion(profile);
-        return profileService.listTableMappings(profile.getId());
+        return profileService.listTableMappings(profile);
     }
 
     /** Drops one table mapping and the column work beneath it. */
@@ -141,6 +162,7 @@ public class MappingService {
         ProfileTableMapping mapping = requireTableMapping(profile.getId(), tableMappingId);
 
         columnRuleService.deleteForTableMapping(mapping.getId());
+        sourceJoinService.deleteForTableMapping(mapping.getId());
         columnMappingRepository.deleteAllByTableMapping(mapping.getId());
         tableMappingRepository.deletePermanentlyById(mapping.getId());
         profileService.bumpVersion(profile);
@@ -215,7 +237,9 @@ public class MappingService {
         // Everything is checked before anything is written, so a rejected grid leaves the profile
         // exactly as it was rather than half-applied.
         submitted.forEach(this::assertMappingComplete);
+        submitted.forEach(this::assertResolvePhaseValid);
         submitted.forEach(columnRuleService::assertRulesValid);
+        assertLookupEntitiesDeclared(profile.getId(), submitted);
 
         List<ProfileColumnMapping> existing = columnMappingRepository.findByTableMapping(tableMapping.getId());
         Set<Long> keptIds = new HashSet<>();
@@ -251,6 +275,34 @@ public class MappingService {
 
         profileService.bumpVersion(profile);
         return withRules(profile.getId(), columnMappingRepository.findByTableMapping(tableMapping.getId()));
+    }
+
+    /**
+     * Every column mapping in the profile, with its rules attached, indexed by table mapping.
+     *
+     * <p>For the preflight and dry-run steps (slice 7), which need the whole profile at once rather
+     * than one table's grid. Loading it here rather than in those services is what keeps a single
+     * answer to "what does a saved column mapping look like": the rule bundle is fetched in three
+     * queries for the profile, exactly as {@link #listColumnMappings} does it for one table.</p>
+     */
+    public Map<Long, List<ColumnMappingRes>> columnsByTableMapping(Long profileId) {
+        Map<Long, List<ProfileColumnMapping>> byTable = new HashMap<>();
+        for (ProfileColumnMapping mapping : columnMappingRepository.findByProfile(profileId)) {
+            byTable.computeIfAbsent(mapping.getTableMappingId(), key -> new ArrayList<>())
+                    .add(mapping);
+        }
+
+        Map<Long, List<ColumnMappingRes>> result = new HashMap<>();
+        ColumnRuleService.RuleBundle rules = columnRuleService.loadForProfile(profileId);
+        byTable.forEach((tableMappingId, mappings) -> result.put(tableMappingId,
+                mappings.stream().map(mapping -> {
+                    ColumnMappingRes res = toRes(mapping);
+                    res.setLookup(rules.lookupFor(mapping.getId()));
+                    res.setTransformations(rules.transformationsFor(mapping.getId()));
+                    res.setValidations(rules.validationsFor(mapping.getId()));
+                    return res;
+                }).toList()));
+        return result;
     }
 
     /**
@@ -363,6 +415,159 @@ public class MappingService {
             throw new BadRequestException("Duplicate detection on " + row.getSourceTable()
                     + " needs the columns that make a row unique.");
         }
+    }
+
+    /**
+     * The identity fields on one table mapping (docs/RELATIONSHIPS.md §2, §7).
+     *
+     * <p>The pairing of entity and business key is the one thing refused outright. An entity with
+     * no business key is a name nothing can resolve through - the whole point of the name is that
+     * some other mapping can say "the customer this row belongs to" and be answered - and a
+     * business key with no entity is a tuple with nothing to identify.</p>
+     */
+    private void assertIdentityValid(TableMappingReq row, MigrationProfile profile) {
+        boolean hasEntity = !isBlank(row.getLogicalEntity());
+        boolean hasKey = !isBlank(row.getSourceBusinessKey());
+
+        if (hasEntity && !hasKey) {
+            throw new BadRequestException(row.getSourceTable() + " is declared as \""
+                    + row.getLogicalEntity().trim() + "\" but has no business key, so nothing can "
+                    + "resolve a reference to it. Name the source columns that identify one of them.");
+        }
+        if (hasKey && !hasEntity) {
+            throw new BadRequestException("The business key on " + row.getSourceTable()
+                    + " identifies an entity that has not been named. Give it a logical entity, "
+                    + "or clear the key.");
+        }
+        if (hasEntity && !row.getLogicalEntity().trim().matches("[A-Za-z][A-Za-z0-9_ -]*")) {
+            throw new BadRequestException("\"" + row.getLogicalEntity().trim()
+                    + "\" is not an entity name. Use a word for the thing itself, like customer.");
+        }
+
+        KeyStrategy strategy = row.getKeyStrategy() == null
+                ? profile.getKeyStrategy() : row.getKeyStrategy();
+
+        if (strategy == KeyStrategy.FROM_SOURCE_COLUMN && isBlank(row.getKeySourceColumn())) {
+            throw new BadRequestException(row.getSourceTable()
+                    + " takes its key from a source column but does not say which one.");
+        }
+        if (strategy.requiresBusinessKey() && !hasKey) {
+            throw new BadRequestException(row.getSourceTable() + " derives its key from the "
+                    + "business key, so it needs one - and a logical entity to derive it under.");
+        }
+        // The two say the same thing about the same table, and disagreeing is not a preference:
+        // one of them decides what is written and the other decides what everything else expects
+        // to find there.
+        if (strategy == KeyStrategy.PRESERVE_SOURCE && !row.getWriteMode().carriesSourceIds()) {
+            throw new BadRequestException(row.getSourceTable() + " is set to keep the source's key "
+                    + "but writes with " + row.getWriteMode().getLabel().toLowerCase()
+                    + ", which lets the destination assign one. Use insert with existing IDs, or "
+                    + "let the destination generate the key.");
+        }
+        if (strategy != KeyStrategy.PRESERVE_SOURCE && row.getWriteMode().carriesSourceIds()) {
+            throw new BadRequestException(row.getSourceTable() + " inserts with the source's IDs, "
+                    + "so its key strategy has to be \"" + KeyStrategy.PRESERVE_SOURCE.getLabel()
+                    + "\".");
+        }
+    }
+
+    /**
+     * Mappings sharing a logical entity have to agree about what identifies one.
+     *
+     * <p>The column <i>names</i> may differ - {@code customers_2023.email} and
+     * {@code customers_2024.email_address} are the same key seen twice - so what is checked is the
+     * number of parts. A reference resolves by hashing the tuple, and a two-part key hashed against
+     * a one-part key does not miss loudly: it misses on every row, and the run reports thousands of
+     * unresolvable parents rather than one configuration mistake.</p>
+     */
+    private void assertEntitiesAgree(List<TableMappingReq> submitted) {
+        Map<String, TableMappingReq> first = new HashMap<>();
+        for (TableMappingReq row : submitted) {
+            if (isBlank(row.getLogicalEntity())) {
+                continue;
+            }
+            String entity = row.getLogicalEntity().trim().toLowerCase();
+            TableMappingReq previous = first.putIfAbsent(entity, row);
+            if (previous == null) {
+                continue;
+            }
+            if (splitCsv(previous.getSourceBusinessKey()).size()
+                    != splitCsv(row.getSourceBusinessKey()).size()) {
+                throw new BadRequestException(("%s and %s both produce \"%s\" but identify it by a "
+                        + "different number of columns (%s versus %s). A reference to the entity "
+                        + "matches on the whole key, so the two have to line up.")
+                        .formatted(previous.getSourceTable(), row.getSourceTable(),
+                                row.getLogicalEntity().trim(),
+                                previous.getSourceBusinessKey(), row.getSourceBusinessKey()));
+            }
+        }
+    }
+
+    /**
+     * §4 - deferring a column is only possible where the destination accepts a null in the meantime.
+     *
+     * <p>The deferred write is an insert with the column null followed by an update. A NOT NULL
+     * column fails that insert on the first row, and unlike a foreign key it cannot be declared
+     * DEFERRABLE, so there is no version of this that works - it is refused here rather than
+     * discovered at row one of a run.</p>
+     */
+    private void assertResolvePhaseValid(ColumnMappingReq row) {
+        if (row.getResolvePhase() != ResolvePhase.DEFERRED || !row.isIncluded()) {
+            return;
+        }
+        if (!row.isDestinationNullable()) {
+            throw new BadRequestException(row.getDestinationColumn() + " cannot be filled after the "
+                    + "row is written, because the destination will not accept a null in it in the "
+                    + "meantime. Only a nullable column can be deferred.");
+        }
+        if (row.getMappingType() != ColumnMappingType.LOOKUP
+                && row.getMappingType() != ColumnMappingType.DIRECT) {
+            throw new BadRequestException("Deferring " + row.getDestinationColumn()
+                    + " only makes sense for a value that references another row. A "
+                    + row.getMappingType().name().toLowerCase()
+                    + " mapping can be written with the row.");
+        }
+    }
+
+    /**
+     * A lookup resolving through the identity map has to name an entity the profile declares.
+     *
+     * <p>Refused only when the name appears nowhere in the profile, which is a typo and nothing
+     * else. An entity that exists but sits on an excluded mapping is a legitimate half-finished
+     * state - that one surfaces as an activation blocker instead, where it can be read alongside
+     * everything else standing between the profile and a run.</p>
+     */
+    private void assertLookupEntitiesDeclared(Long profileId, List<ColumnMappingReq> submitted) {
+        Set<String> wanted = new HashSet<>();
+        for (ColumnMappingReq row : submitted) {
+            if (row.isIncluded() && row.getLookup() != null
+                    && row.getLookup().getResolveVia() == ResolveVia.IDENTITY_MAP
+                    && !isBlank(row.getLookup().getSourceEntity())) {
+                wanted.add(row.getLookup().getSourceEntity().trim().toLowerCase());
+            }
+        }
+        if (wanted.isEmpty()) {
+            return;
+        }
+
+        Set<String> declared = new HashSet<>();
+        for (ProfileTableMapping mapping : tableMappingRepository.findByProfile(profileId)) {
+            if (mapping.getLogicalEntity() != null) {
+                declared.add(mapping.getLogicalEntity().trim().toLowerCase());
+            }
+        }
+        wanted.removeAll(declared);
+        if (!wanted.isEmpty()) {
+            throw new BadRequestException("Nothing in this profile produces "
+                    + String.join(", ", wanted) + ". Name the entity on the table mapping that "
+                    + "writes it before resolving references to it.");
+        }
+    }
+
+    /** Comma-separated columns, stored with one spacing so two identical keys read as identical. */
+    private String normaliseCsv(String value) {
+        List<String> parts = splitCsv(value);
+        return parts.isEmpty() ? null : String.join(", ", parts);
     }
 
     /**
@@ -522,6 +727,9 @@ public class MappingService {
     }
 
     private List<String> splitCsv(String value) {
+        if (value == null) {
+            return List.of();
+        }
         return Arrays.stream(value.split(","))
                 .map(String::trim)
                 .filter(part -> !part.isEmpty())
@@ -550,6 +758,7 @@ public class MappingService {
         mapping.setDestinationNullable(row.isDestinationNullable());
         mapping.setDestinationPrimaryKey(row.isDestinationPrimaryKey());
         mapping.setOrdinalPosition(row.getOrdinalPosition());
+        mapping.setResolvePhase(row.getResolvePhase());
     }
 
     /**
@@ -584,6 +793,7 @@ public class MappingService {
                 .destinationNullable(mapping.isDestinationNullable())
                 .destinationPrimaryKey(mapping.isDestinationPrimaryKey())
                 .ordinalPosition(mapping.getOrdinalPosition())
+                .resolvePhase(mapping.getResolvePhase())
                 .build();
     }
 }

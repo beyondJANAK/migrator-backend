@@ -323,6 +323,34 @@ single indexed existence check.
 - Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
   (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
   `SELECT audit_table('<table>');` line added.
+- `database/Slice11_ExcelImport.sql` is the schema half of the platform review's §8 — the one
+  architectural point in that review that contradicted already-built schema.
+  `migration_profiles.source_connection_id` was `NOT NULL` and referenced `db_connections`, which
+  built "the source is a PostgreSQL database" into the profile table itself; Excel import would then
+  have needed either a parallel profile table or a column the schema calls mandatory that the code
+  quietly treats as optional. The script adds `source_kind`, backfills every existing profile to
+  `DATABASE` **before** setting the column not-null (`ddl-auto` cannot do that on a populated table),
+  drops the not-null from `source_connection_id`, and creates `excel_sources` / `excel_sheets`.
+  Which of the two source references is required is enforced in `ProfileService`, not by a check
+  constraint — a constraint spanning two nullable columns would have to be rewritten for every source
+  kind added after this one, and CSV and API are already named as the direction.
+- `database/Slice10_History.sql` records the source and destination **on each run** rather than
+  leaving history to join out to the profile. §17 asks history to say where a run read from and
+  wrote to, and a join cannot answer that honestly: profiles get repointed, connections get renamed
+  and deleted, environments get reclassified — after any of which the join describes somewhere the
+  data never went, which is worse than no answer because it is a confident wrong one. The script
+  backfills existing runs from the profile as it stands today, which is best-effort by definition
+  and is exactly the assumption the columns exist to stop making; it only ever fills rows that
+  predate the slice, so it can never overwrite what a real run recorded for itself.
+- `database/Slice9_FailedRecords.sql` adds the correction columns and the append-only
+  `migration_record_events` history, and **re-asserts the enum check constraints on
+  `migration_failed_records`**. That last part is the reason it is not optional even on a database
+  where `ddl-auto` could have added the (all nullable) columns itself: `ddl-auto` never revisits an
+  existing check constraint, so a value an enum gains after the constraint was written is refused at
+  insert time by a constraint nobody remembers writing. Slice 8 hit exactly that with the `LOOKUP`
+  mapping type, which had been silently unsaveable for a whole slice. Idempotent.
+- `database/Slice8_MigrationEngine.sql` creates the engine's tables and indexes and carries the
+  `LOOKUP` repair to `profile_column_mappings_mapping_type_check`.
 - `database/Slice6_5_SafetyFlags.sql` is a one-time script adding `environments.production` and
   `db_connections.access_mode`, for the same `ddl-auto` reason as the one below. Existing
   connections are backfilled to `READ_WRITE` - they were created when every connection could be

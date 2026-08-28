@@ -1,6 +1,7 @@
 package com.migrator.app.dto.req.profile;
 
 import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.ResolvePhase;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -67,6 +68,14 @@ public class ColumnMappingReq {
     private boolean destinationPrimaryKey;
 
     private int ordinalPosition;
+
+    /**
+     * §4 - DEFERRED leaves the column null on insert and fills it in a second pass, which is the
+     * only way a cycle gets written. Refused on a column the destination will not accept a null
+     * in, since the first pass would fail on every row.
+     */
+    @NotNull
+    private ResolvePhase resolvePhase = ResolvePhase.IMMEDIATE;
 
     // --- rules, saved with the mapping rather than through endpoints of their own -------------
 

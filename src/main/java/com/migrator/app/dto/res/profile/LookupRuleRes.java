@@ -1,6 +1,7 @@
 package com.migrator.app.dto.res.profile;
 
 import com.migrator.app.enums.profile.LookupMissingAction;
+import com.migrator.app.enums.profile.ResolveVia;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -16,6 +17,10 @@ import lombok.Setter;
 public class LookupRuleRes {
 
     private Long id;
+
+    private ResolveVia resolveVia;
+
+    private String sourceEntity;
 
     private String lookupSchema;
 

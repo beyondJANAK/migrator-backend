@@ -25,6 +25,13 @@ public class SchemaColumnRes {
     /** Present only for a foreign key, as {@code schema.table.column}. */
     private String referencesColumn;
 
+    /**
+     * True for a column the destination computes for itself - {@code GENERATED ALWAYS AS}, or an
+     * identity column declared ALWAYS. Writing to one fails on every row, so preflight refuses a
+     * mapping that fills it rather than letting the run discover it.
+     */
+    private boolean generated;
+
     private Integer maxLength;
 
     private int ordinalPosition;

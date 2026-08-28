@@ -13,6 +13,7 @@ import com.migrator.app.entity.profile.ProfileTransformation;
 import com.migrator.app.entity.profile.ProfileValidationRule;
 import com.migrator.app.enums.profile.ColumnMappingType;
 import com.migrator.app.enums.profile.LookupMissingAction;
+import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.enums.profile.TransformationType;
 import com.migrator.app.enums.profile.ValidationRuleType;
 import com.migrator.app.repo.profile.ProfileLookupRuleRepository;
@@ -98,13 +99,19 @@ public class ColumnRuleService {
         // configuration that the next reader has to work out is unreachable.
         if (row.getMappingType() == ColumnMappingType.LOOKUP && row.getLookup() != null) {
             LookupRuleReq lookup = row.getLookup();
+            boolean queries = lookup.getResolveVia().queriesDestination();
             lookupRuleRepository.save(ProfileLookupRule.builder()
                     .columnMappingId(columnMappingId)
                     .profileId(profileId)
-                    .lookupSchema(blankToNull(lookup.getLookupSchema()))
-                    .lookupTable(lookup.getLookupTable().trim())
-                    .matchColumn(lookup.getMatchColumn().trim())
-                    .returnColumn(lookup.getReturnColumn().trim())
+                    .resolveVia(lookup.getResolveVia())
+                    .sourceEntity(blankToNull(lookup.getSourceEntity()))
+                    // Cleared rather than kept when the rule resolves through the identity map: a
+                    // table and match column left behind describe a query nothing will ever run,
+                    // and the next reader has to work out that they are dead.
+                    .lookupSchema(queries ? blankToNull(lookup.getLookupSchema()) : null)
+                    .lookupTable(queries ? blankToNull(lookup.getLookupTable()) : null)
+                    .matchColumn(queries ? blankToNull(lookup.getMatchColumn()) : null)
+                    .returnColumn(queries ? blankToNull(lookup.getReturnColumn()) : null)
                     .onMissing(lookup.getOnMissing())
                     .defaultValue(lookup.getDefaultValue())
                     .cacheResults(lookup.isCacheResults())
@@ -165,6 +172,8 @@ public class ColumnRuleService {
             lookups.add(ProfileLookupRule.builder()
                     .columnMappingId(target)
                     .profileId(targetProfileId)
+                    .resolveVia(rule.getResolveVia())
+                    .sourceEntity(rule.getSourceEntity())
                     .lookupSchema(rule.getLookupSchema())
                     .lookupTable(rule.getLookupTable())
                     .matchColumn(rule.getMatchColumn())
@@ -290,9 +299,25 @@ public class ColumnRuleService {
             throw new BadRequestException(
                     "Mapping for " + column + " looks up its value but has no lookup rule.");
         }
-        requireValue(lookup.getLookupTable(), column, "a table to look the value up in");
-        requireValue(lookup.getMatchColumn(), column, "a column to match the source value against");
-        requireValue(lookup.getReturnColumn(), column, "a column to bring back");
+        if (lookup.getResolveVia().queriesDestination()) {
+            requireValue(lookup.getLookupTable(), column, "a table to look the value up in");
+            requireValue(lookup.getMatchColumn(), column, "a column to match the source value against");
+            requireValue(lookup.getReturnColumn(), column, "a column to bring back");
+        } else {
+            // The identity map is keyed on the entity and its business key, so the entity is the
+            // whole rule - there is no table to search and no column to match on.
+            requireValue(lookup.getSourceEntity(), column,
+                    "the entity whose key it resolves to");
+        }
+        // Creating the parent is defined against a destination table; through the identity map
+        // there is no table to create it in, only a key that some other mapping has not written yet.
+        if (lookup.getResolveVia() == ResolveVia.IDENTITY_MAP
+                && lookup.getOnMissing() == LookupMissingAction.CREATE_MISSING) {
+            throw new BadRequestException("The lookup on " + column + " cannot create a missing "
+                    + lookup.getSourceEntity().trim() + ": through the identity map the parent is "
+                    + "written by its own table mapping. Make sure that mapping runs first, or "
+                    + "choose what to do when it has not.");
+        }
 
         if (lookup.getOnMissing() == LookupMissingAction.USE_DEFAULT
                 && (lookup.getDefaultValue() == null || lookup.getDefaultValue().isBlank())) {
@@ -390,6 +415,8 @@ public class ColumnRuleService {
     private LookupRuleRes toRes(ProfileLookupRule rule) {
         return LookupRuleRes.builder()
                 .id(rule.getId())
+                .resolveVia(rule.getResolveVia())
+                .sourceEntity(rule.getSourceEntity())
                 .lookupSchema(rule.getLookupSchema())
                 .lookupTable(rule.getLookupTable())
                 .matchColumn(rule.getMatchColumn())
