@@ -53,7 +53,12 @@ public final class ExcelUtil {
      * column by building the two in different orders - the single commonest way an export goes
      * wrong, and one that produces a plausible-looking file rather than an error.</p>
      */
-    public record SheetData(String name, List<String> headers, List<Map<String, Object>> rows) {
+    public record SheetData(String name, List<String> headers, List<Map<String, Object>> rows,
+                           List<String> letterhead) {
+
+        public SheetData(String name, List<String> headers, List<Map<String, Object>> rows) {
+            this(name, headers, rows, List.of());
+        }
     }
 
     /** Writes one or more sheets to an xlsx byte array. */
@@ -61,24 +66,60 @@ public final class ExcelUtil {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(WINDOW);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             CellStyle headerStyle = headerStyle(workbook);
+            CellStyle titleStyle = titleStyle(workbook);
+            CellStyle subtitleStyle = subtitleStyle(workbook);
+
             for (SheetData data : sheets) {
                 Sheet sheet = workbook.createSheet(safeName(data.name(), workbook));
-                Row header = sheet.createRow(0);
+                int cursor = 0;
+
+                // The letterhead, text only. A spreadsheet is a working document - somebody sorts
+                // it, filters it and pastes from it - so an image floating over the grid would be
+                // in the way rather than useful. The organisation's details as the first few rows
+                // survive all of that, and still say whose report it is when a sheet is mailed on.
+                for (int index = 0; index < data.letterhead().size(); index++) {
+                    Row line = sheet.createRow(cursor++);
+                    Cell cell = line.createCell(0);
+                    cell.setCellValue(data.letterhead().get(index));
+                    cell.setCellStyle(index == 0 ? titleStyle : subtitleStyle);
+                }
+                if (!data.letterhead().isEmpty()) {
+                    // A blank row between the letterhead and the grid, so the header row reads as a
+                    // header rather than as one more line of the address.
+                    cursor++;
+                }
+
+                Row header = sheet.createRow(cursor++);
                 for (int column = 0; column < data.headers().size(); column++) {
                     Cell cell = header.createCell(column);
                     cell.setCellValue(data.headers().get(column));
                     cell.setCellStyle(headerStyle);
                 }
-                int rowIndex = 1;
+                int rowIndex = cursor;
+                final int headerRowIndex = cursor - 1;
                 for (Map<String, Object> row : data.rows()) {
                     Row sheetRow = sheet.createRow(rowIndex++);
                     for (int column = 0; column < data.headers().size(); column++) {
                         write(sheetRow.createCell(column), row.get(data.headers().get(column)));
                     }
                 }
-                // Freezing the header is not decoration on a file whose purpose is to be edited:
-                // correcting row four hundred means knowing which column you are in.
-                sheet.createFreezePane(0, 1);
+                // Freezing below the header is not decoration on a file whose purpose is to be
+                // read and edited: knowing which column you are in at row four hundred is the
+                // whole point. It has to account for the letterhead above it.
+                sheet.createFreezePane(0, headerRowIndex + 1);
+                // Autofilter on the header only, so the letterhead is not swept into the range.
+                if (!data.headers().isEmpty() && !data.rows().isEmpty()) {
+                    sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(
+                            headerRowIndex, headerRowIndex + data.rows().size(),
+                            0, data.headers().size() - 1));
+                }
+                for (int column = 0; column < data.headers().size(); column++) {
+                    // SXSSF cannot measure rows it has already flushed, so tracking has to be
+                    // asked for before writing. Widths are clamped: one long error message must
+                    // not make a column wider than the screen.
+                    sheet.setColumnWidth(column, Math.min(60 * 256,
+                            Math.max(12 * 256, (data.headers().get(column).length() + 6) * 256)));
+                }
             }
             workbook.write(out);
             // SXSSF writes its overflow rows to temporary files; without this they survive the JVM.
@@ -215,11 +256,36 @@ public final class ExcelUtil {
         }
     }
 
+    /** The company name at the top of a sheet: larger, bold, and unmistakably a heading. */
+    private static CellStyle titleStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        Font font = workbook.createFont();
+        font.setBold(true);
+        font.setFontHeightInPoints((short) 14);
+        style.setFont(font);
+        return style;
+    }
+
+    /** The address and contact lines under it: quieter, so the name still leads. */
+    private static CellStyle subtitleStyle(Workbook workbook) {
+        CellStyle style = workbook.createCellStyle();
+        Font font = workbook.createFont();
+        font.setFontHeightInPoints((short) 10);
+        font.setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_50_PERCENT.getIndex());
+        style.setFont(font);
+        return style;
+    }
+
     private static CellStyle headerStyle(Workbook workbook) {
         CellStyle style = workbook.createCellStyle();
         Font font = workbook.createFont();
         font.setBold(true);
         style.setFont(font);
+        // A filled header row rather than bold text alone: on a wide sheet the eye loses the top
+        // line while scrolling sideways, and a tint is what brings it back.
+        style.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
+        style.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
         return style;
     }
 

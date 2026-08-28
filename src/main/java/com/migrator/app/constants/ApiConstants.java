@@ -130,6 +130,36 @@ public class ApiConstants extends GlobalApiConstants {
     }
 
     /**
+     * What this system calls itself — name, logo, address (slice 12).
+     *
+     * <p>Readable by anyone signed in, because the sidebar renders it on every page and every
+     * report export carries it; writable only with {@code SETTINGS:UPDATE}.</p>
+     */
+    public static class Settings {
+        public static final String METADATA_URL = API_VERSION + "/system-metadata";
+        public static final String LOGO = "/logo";
+    }
+
+    /**
+     * Reports (slice 12).
+     *
+     * <p>Every report returns <b>data</b>. There is no PDF endpoint: the screen that displays a
+     * report is what prints it, so there is one layout rather than a server-side rendering kept in
+     * step with the browser's by hand. Excel is served here because it is a grid rather than a
+     * rendering, and the writer already exists.</p>
+     */
+    public static class Report {
+        public static final String REPORTS_URL = API_VERSION + "/projects/{projectId}/reports";
+        public static final String SUMMARY = "/runs/{runId}/summary";
+        public static final String FAILURES = "/runs/{runId}/failures";
+        public static final String PERFORMANCE = "/runs/{runId}/performance";
+        public static final String RETRIES = "/runs/{runId}/retries";
+        public static final String RECONCILIATION = "/runs/{runId}/reconciliation";
+        /** GET, so the browser downloads it the ordinary way. {@code type} picks the report. */
+        public static final String EXPORT = "/runs/{runId}/export";
+    }
+
+    /**
      * Migration history (slice 10). Not nested under a project: history is asked across projects,
      * and a path that required one first could not express the question.
      */
@@ -137,6 +167,7 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String HISTORY_URL = API_VERSION + "/history";
         public static final String STATS = "/stats";
         public static final String PROJECTS = "/projects";
+        public static final String PROFILES = "/profiles";
     }
 
     public static class Role {

@@ -153,6 +153,22 @@ public class ProfileTableMapping extends AuditActiveEntity {
     private boolean detectDuplicateRows = false;
 
     /** §13 "Foreign keys" - check the destination's declared constraints before writing a row. */
+    /**
+     * A numeric source column whose total is compared across the two databases after a run
+     * (platform review §41).
+     *
+     * <p>Row counts prove that the right <em>number</em> of rows arrived; they cannot tell you the
+     * values did. A sum over an amount column can, and it is the case that actually matters - a
+     * migration that moved every invoice but truncated the pennies passes a count check and fails
+     * an audit.</p>
+     *
+     * <p>Opt-in per table, and null for most of them. A checksum is only meaningful over a column
+     * that is numeric, not null-heavy, and carried across unchanged; asking for one on every table
+     * would produce mostly noise and teach people to ignore it.</p>
+     */
+    @Column(name = "reconcile_checksum_column", length = 128)
+    private String reconcileChecksumColumn;
+
     @Column(name = "validate_foreign_keys", nullable = false)
     @Builder.Default
     private boolean validateForeignKeys = false;

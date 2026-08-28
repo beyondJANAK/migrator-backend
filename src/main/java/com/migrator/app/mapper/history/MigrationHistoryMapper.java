@@ -229,4 +229,42 @@ public interface MigrationHistoryMapper {
     List<com.migrator.app.core.dto.res.DropdownRes> getProjectsWithHistory(
             @Param("userId") Long userId,
             @Param("seesAllProjects") boolean seesAllProjects);
+
+    /**
+     * The profiles that actually appear in the caller's history, for the screen's profile filter.
+     *
+     * <p>Narrowed by the chosen project when there is one, so picking a project shortens the profile
+     * list rather than leaving forty entries of which three can match. Same reasoning as the project
+     * filter: a filter that mostly returns nothing reads as a fault rather than as an answer.</p>
+     *
+     * <p>The name comes from the <b>run</b>, not from the profile table, and the most recent run
+     * wins - {@code distinct on} with {@code order by r.id desc} inside the subquery. A profile that
+     * has been renamed should appear under the name it has now, while the runs underneath it keep
+     * saying what they were called at the time. Joining the live profile would also drop any profile
+     * that has since been deleted, and its history is exactly what somebody comes here looking
+     * for.</p>
+     */
+    @Select("""
+            select * from (
+                select distinct on (r.profile_id)
+                       r.profile_id   as id,
+                       r.profile_name as name
+                from migration_runs r
+                join projects p on p.id = r.project_id
+                where r.is_active = true
+                  and p.is_active = true
+                  and (#{seesAllProjects} = true
+                       or exists (select 1 from project_members pm
+                                   where pm.user_id = #{userId} and pm.project_id = r.project_id
+                                     and pm.is_active = true))
+                  and (cast(#{projectId, jdbcType=BIGINT} as bigint) is null
+                       or r.project_id = #{projectId, jdbcType=BIGINT})
+                order by r.profile_id, r.id desc
+            ) latest
+            order by latest.name
+            """)
+    List<com.migrator.app.core.dto.res.DropdownRes> getProfilesWithHistory(
+            @Param("userId") Long userId,
+            @Param("seesAllProjects") boolean seesAllProjects,
+            @Param("projectId") Long projectId);
 }

@@ -92,6 +92,14 @@ public class MigrationHistoryService {
         return historyMapper.getProjectsWithHistory(scope.userId(), scope.seesAllProjects());
     }
 
+    /** The profiles that appear in this caller's history, narrowed by project when one is chosen. */
+    public List<DropdownRes> profilesWithHistory(Long projectId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        Scope scope = scope();
+        return historyMapper.getProfilesWithHistory(
+                scope.userId(), scope.seesAllProjects(), projectId);
+    }
+
     // --- internals -------------------------------------------------------------------------------
 
     /** Who is asking, and whether they administer the whole set of projects. */

@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -72,5 +73,21 @@ public class MigrationHistoryController extends BaseController {
                 successResponse(
                         historyService.projectsWithHistory(),
                         Message.SUCCESS, "Projects fetched"));
+    }
+
+    /**
+     * The profiles that appear in the caller's history.
+     *
+     * <p>{@code projectId} is optional and narrows the list, so choosing a project shortens the
+     * profile filter beside it rather than leaving entries that can no longer match anything.</p>
+     */
+    @GetMapping(ApiConstants.History.PROFILES)
+    @RequiresPermission(module = ModuleCode.MIGRATION_HISTORY, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> profiles(
+            @RequestParam(required = false) Long projectId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        historyService.profilesWithHistory(projectId),
+                        Message.SUCCESS, "Profiles fetched"));
     }
 }

@@ -13,6 +13,7 @@ import com.migrator.app.repo.rbac.AppModuleRepository;
 import com.migrator.app.repo.rbac.RolePermissionRepository;
 import com.migrator.app.repo.rbac.RoleRepository;
 import com.migrator.app.repo.rbac.UserRoleRepository;
+import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +52,7 @@ public class RbacSeeder implements CommandLineRunner {
     private final UserRoleRepository userRoleRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final PermissionService permissionService;
 
     @Override
     @Transactional
@@ -72,6 +74,7 @@ public class RbacSeeder implements CommandLineRunner {
                 module(ModuleCode.USERS, "Users", "/users", "users", ModuleScope.SYSTEM, 30),
                 module(ModuleCode.ROLES, "Roles", "/roles", "shield", ModuleScope.SYSTEM, 40),
                 module(ModuleCode.AUDIT_LOGS, "Audit Logs", "/audit-logs", "history", ModuleScope.SYSTEM, 50),
+                module(ModuleCode.SETTINGS, "Company Settings", "/settings", "settings", ModuleScope.SYSTEM, 60),
 
                 module(ModuleCode.ENVIRONMENTS, "Environments", "/environments", "layers", ModuleScope.PROJECT, 10),
                 module(ModuleCode.CONNECTIONS, "Connections", "/connections", "database", ModuleScope.PROJECT, 20),
@@ -145,6 +148,17 @@ public class RbacSeeder implements CommandLineRunner {
         if (!missing.isEmpty()) {
             rolePermissionRepository.saveAll(missing);
             log.info("Granted {} new permission(s) to system role '{}'.", missing.size(), ADMIN_ROLE_CODE);
+
+            // Evict, or the grants just written are invisible to every guard for up to the cache
+            // TTL. Redis outlives an application restart, so the set cached before this startup
+            // does not contain a module added by it — and the resulting failure is the worst shape
+            // a bug can take: the init payload lists the new screen (it reads the database), the
+            // endpoint behind it refuses (it reads the cache), and it fixes itself half an hour
+            // later so nobody can reproduce it.
+            //
+            // This is the path the cache's own contract missed: eviction was wired into every
+            // *user-initiated* grant change, and seeding is a grant change nobody initiates.
+            permissionService.evictAll();
         }
         return role;
     }

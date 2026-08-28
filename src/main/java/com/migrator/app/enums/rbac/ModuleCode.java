@@ -21,6 +21,15 @@ public enum ModuleCode {
     PROJECTS,
     AUDIT_LOGS,
 
+    /**
+     * Company details used on every exported report - name, address, logo.
+     *
+     * <p>SYSTEM scope, and its own module rather than being folded into {@code USERS}: a letterhead
+     * is what the organisation looks like on a document that leaves the building, and the person
+     * trusted to set that is not necessarily the person who administers accounts.</p>
+     */
+    SETTINGS,
+
     // --- PROJECT scope: exists inside a project, permissions resolved per project ---
     ENVIRONMENTS,
     CONNECTIONS,

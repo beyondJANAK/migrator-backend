@@ -59,6 +59,12 @@ public class TableMappingRes {
 
     private boolean validateForeignKeys;
 
+    /**
+     * A numeric source column whose total reconciliation compares across the two databases
+     * (platform review §41). Null on most tables — a checksum is opt-in per table.
+     */
+    private String reconcileChecksumColumn;
+
     // --- cross-table identity (docs/RELATIONSHIPS.md §2, §5, §7) ------------------------------
 
     private String logicalEntity;

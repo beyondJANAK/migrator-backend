@@ -57,6 +57,21 @@ public interface MigrationIdMapRepository extends JpaRepository<MigrationIdMap, 
     List<MigrationIdMap> findFirstByRun(Long runId, int limit);
 
     @Modifying
+    /**
+     * How many rows of one logical entity this run wrote (platform review §41).
+     *
+     * <p>The number reconciliation trusts. A count of the destination table cannot isolate one run
+     * from everything else that has ever been written to it - a table that already held data, or
+     * that a second run has since added to, legitimately holds more than this run put there. The
+     * identity map holds exactly the keys this run created and nothing else.</p>
+     */
+    @Query(value = """
+            select count(*) from migration_id_map m
+            where m.run_id = ?1 and m.logical_entity = ?2
+    """, nativeQuery = true)
+    long countByRunAndEntity(Long runId, String logicalEntity);
+
+    @Modifying
     @Query(value = "delete from migration_id_map where run_id = ?1", nativeQuery = true)
     void deleteAllByRun(Long runId);
 

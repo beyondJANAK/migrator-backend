@@ -57,6 +57,14 @@ public class TableMappingReq {
 
     private boolean validateForeignKeys;
 
+    /**
+     * A numeric source column whose total is compared across both databases after a run
+     * (platform review §41). Optional — a checksum is only meaningful over a value carried across
+     * unchanged, so most tables leave it empty.
+     */
+    @Size(max = 128)
+    private String reconcileChecksumColumn;
+
     // --- cross-table identity (docs/RELATIONSHIPS.md §2, §5, §7) ------------------------------
 
     /** What this mapping produces in data terms - {@code customer}. Optional. */

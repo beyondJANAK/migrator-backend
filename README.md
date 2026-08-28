@@ -323,6 +323,17 @@ single indexed existence check.
 - Schema is Hibernate-managed (`ddl-auto: update`); the audit-trigger system
   (`database/AuditLog.sql`) is separate hand-run SQL, re-run whenever a new table needs a
   `SELECT audit_table('<table>');` line added.
+- `database/Slice12_Reports.sql` adds `profile_table_mappings.reconcile_checksum_column`, the opt-in
+  numeric column post-migration reconciliation totals on both sides (platform review §41). Row counts
+  prove the right *number* of rows arrived; they cannot prove the values did, and a migration that
+  moved every invoice but truncated the pennies passes a count check and fails an audit.
+- **Reports return data, not documents.** There is no PDF library in this application, on either
+  side. The report screen renders what the endpoints return and the browser prints that (see the
+  `@media print` block in `migrator-frontend/src/styles/global.css`), so there is one layout — the
+  one people have actually looked at. A server-side PDF would be a second rendering of the same
+  report kept in step with the first by hand, and the two drift the first time either is edited.
+  Excel is generated on the server because a spreadsheet is a grid rather than a rendering, and
+  `core/utils/ExcelUtil` already exists for the failed-record export.
 - `database/Slice11_ExcelImport.sql` is the schema half of the platform review's §8 — the one
   architectural point in that review that contradicted already-built schema.
   `migration_profiles.source_connection_id` was `NOT NULL` and referenced `db_connections`, which

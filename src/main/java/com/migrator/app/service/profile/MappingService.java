@@ -124,6 +124,7 @@ public class MappingService {
             mapping.setResetSequence(row.isResetSequence());
             mapping.setDetectDuplicateRows(row.isDetectDuplicateRows());
             mapping.setValidateForeignKeys(row.isValidateForeignKeys());
+            mapping.setReconcileChecksumColumn(row.getReconcileChecksumColumn());
             // The list's own order is the execution order - the screen reorders by dragging rows,
             // and a separate number the user also has to keep straight would only disagree with it.
             mapping.setExecutionOrder(order++);
