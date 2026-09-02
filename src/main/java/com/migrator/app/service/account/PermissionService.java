@@ -72,65 +72,20 @@ public class PermissionService implements PermissionChecker {
      * Backs {@code hasPermission(...)} in {@code @PreAuthorize} via
      * {@link com.migrator.app.core.security.permission.AppPermissionEvaluator}.
      *
-     * @param projectId null for a SYSTEM-scope module; otherwise the project being acted in, which
-     *                  the caller must also be a member of.
+     * <p>A module and an action, and nothing else. Where that grant applies - which projects the
+     * user may open - is {@code ProjectAccessService}'s question, enforced on the URL rather than
+     * folded in here. They were one method once, and the conflation is what made "does this role
+     * grant CONNECTIONS:VIEW" un-answerable without also naming a project.</p>
      */
     @Override
-    public boolean hasPermission(Long userId, Long projectId, String moduleCode, PermissionAction action) {
-        if (!holdsGrant(userId, moduleCode, action)) {
-            return false;
-        }
-        return projectId == null || canReachProject(userId, projectId);
+    public boolean hasPermission(Long userId, String moduleCode, PermissionAction action) {
+        return holdsGrant(userId, moduleCode, action);
     }
 
-    /**
-     * Environment-level check, for actions that target one environment's contents (connections,
-     * migration runs). Written against this bean directly, since Spring's {@code hasPermission}
-     * takes at most three arguments:
-     * {@code @PreAuthorize("@permissionService.hasEnvironmentPermission(...)")}.
-     */
-    public boolean hasEnvironmentPermission(Long userId, Long projectId, Long environmentId,
-                                            String moduleCode, PermissionAction action) {
-        if (!holdsGrant(userId, moduleCode, action)) {
-            return false;
-        }
-        if (administersProjects(userId)) {
-            return true;
-        }
-        return environmentId == null
-                ? projectMemberRepository.isMember(userId, projectId)
-                : projectMemberRepository.coversEnvironment(userId, projectId, environmentId);
-    }
 
-    /**
-     * Throwing form for checks inside service code, where an endpoint-level {@code @PreAuthorize}
-     * isn't expressive enough (e.g. the project id is only known after loading a record).
-     */
-    public void assertPermission(Long userId, Long projectId, String moduleCode, PermissionAction action) {
-        if (!hasPermission(userId, projectId, moduleCode, action)) {
-            throw new AccessDeniedException(
-                    "You do not have permission to %s %s.".formatted(action.name().toLowerCase(), moduleCode));
-        }
-    }
 
-    /** Whether the user may work in this project at all - membership, or app-wide administration. */
-    public boolean canReachProject(Long userId, Long projectId) {
-        return administersProjects(userId) || projectMemberRepository.isMember(userId, projectId);
-    }
 
-    /** Whether the user's assignment reaches one environment. */
-    public boolean canReachEnvironment(Long userId, Long projectId, Long environmentId) {
-        return administersProjects(userId)
-                || projectMemberRepository.coversEnvironment(userId, projectId, environmentId);
-    }
 
-    /**
-     * Administering the set of projects implies reaching all of them. Expressed as
-     * {@code PROJECTS:VIEW} rather than a hardcoded role so it stays configurable.
-     */
-    public boolean administersProjects(Long userId) {
-        return holdsGrant(userId, ModuleCode.PROJECTS.code(), PermissionAction.VIEW);
-    }
 
     /** The wire/cache format shared with the frontend: {@code MODULE:ACTION}. */
     public static String permissionKey(String moduleCode, PermissionAction action) {

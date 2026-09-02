@@ -30,6 +30,7 @@ import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.migration.PreflightService;
 import com.migrator.app.service.profile.ProfileService;
 import com.migrator.app.service.settings.SystemMetadataService;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,7 @@ public class ReportService {
     private static final int FAILURE_DETAIL_LIMIT = 50;
 
     private final MigrationRunRepository runRepository;
+    private final ProjectAccess projectAccess;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final ReportMapper reportMapper;
@@ -77,6 +79,7 @@ public class ReportService {
 
     public MigrationSummaryRes migrationSummary(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         List<MigrationRunTable> tables = runTableRepository.findByRun(runId);
         long tableTime = totalTableTimeMs(tables);
@@ -101,6 +104,7 @@ public class ReportService {
 
     public FailureReportRes failureReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         FailureReportRes.FailureTotalsRes totals = reportMapper.failureTotals(runId);
 
@@ -121,6 +125,7 @@ public class ReportService {
 
     public PerformanceReportRes performanceReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         MigrationProfile profile = profileService.loadProfile(projectId, run.getProfileId());
 
@@ -155,6 +160,7 @@ public class ReportService {
 
     public RetryReportRes retryReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         FailureReportRes.FailureTotalsRes totals = reportMapper.failureTotals(runId);
 
@@ -188,6 +194,7 @@ public class ReportService {
      */
     public ReconciliationRes reconciliation(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().isTerminal()) {
             throw new BadRequestException("This run is "
@@ -304,6 +311,7 @@ public class ReportService {
      * being able to see a project is not the same as being allowed to read that.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");
         if (!run.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration run not found.");

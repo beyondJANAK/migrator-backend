@@ -33,6 +33,7 @@ import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.service.profile.ProfileService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -91,6 +92,7 @@ public class FailedRecordService {
     private static final String COLUMN_RETRIES = META_PREFIX + "retries";
 
     private final MigrationRunRepository runRepository;
+    private final ProjectAccess projectAccess;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
     private final MigrationFailedRecordMapper failedRecordMapper;
@@ -104,6 +106,7 @@ public class FailedRecordService {
     public PaginatedRes<FailedRecordRes> list(Long projectId, Long runId,
                                               FailedRecordFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         return PaginatedResHandler.getPaginatedData(failedRecordMapper.getRecords(
                 runId,
@@ -118,6 +121,7 @@ public class FailedRecordService {
     /** One record with its payloads and its whole history - the detail panel's single read. */
     public FailedRecordRes get(Long projectId, Long runId, Long recordId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         MigrationFailedRecord record = requireRecord(runId, recordId);
 
@@ -131,6 +135,7 @@ public class FailedRecordService {
 
     public FailedQueueSummaryRes summary(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
 
         Map<String, Long> counts = new HashMap<>();
@@ -171,6 +176,7 @@ public class FailedRecordService {
     @Transactional
     public FailedRecordRes correct(Long projectId, Long runId, Long recordId, CorrectRecordReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         MigrationFailedRecord record = requireRecord(runId, recordId);
         if (record.getStatus() != FailedRecordStatus.OPEN) {
@@ -220,6 +226,7 @@ public class FailedRecordService {
     @Transactional
     public int discard(Long projectId, Long runId, RecordSelectionReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         if (req.getReason() == null || req.getReason().isBlank()) {
             throw new BadRequestException("Say why these records are being discarded.");
@@ -248,6 +255,7 @@ public class FailedRecordService {
     @Transactional
     public int reopen(Long projectId, Long runId, RecordSelectionReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         List<MigrationFailedRecord> records = selected(runId, req);
         List<MigrationRecordEvent> events = new ArrayList<>();
@@ -285,6 +293,7 @@ public class FailedRecordService {
      */
     public byte[] export(Long projectId, Long runId, FailedRecordFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
 
         List<MigrationFailedRecord> records = failedRecordRepository.findForExport(runId,
@@ -358,6 +367,7 @@ public class FailedRecordService {
     @Transactional
     public CorrectionImportRes importCorrections(Long projectId, Long runId, MultipartFile file) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Choose a spreadsheet to import.");
@@ -571,6 +581,7 @@ public class FailedRecordService {
      * database, and a failed record carries the row itself.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");
         if (!run.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration run not found.");

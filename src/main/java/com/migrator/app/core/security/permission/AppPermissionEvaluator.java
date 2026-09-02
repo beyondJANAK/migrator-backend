@@ -17,17 +17,18 @@ import java.util.List;
  * standard Spring method security rather than a bespoke annotation and aspect.
  *
  * <p>Endpoints do not write these expressions out; they use {@link RequiresPermission} and
- * {@link RequiresSavePermission}, which expand to them. The forms produced are:</p>
+ * {@link RequiresSavePermission}, which expand to them. Two arguments, always - a module and an
+ * action:</p>
  * <pre>{@code
- * // SYSTEM-scope module (Users, Roles, Projects, Audit Logs, Dashboard)
- * hasPermission(null, 'ROLES', 'CREATE')
- *
- * // PROJECT-scope module - the project id comes from the request
- * hasPermission(#projectId, 'CONNECTIONS', 'CREATE')
+ * hasPermission('ROLES', 'CREATE')
  *
  * // alternatives - holding either action is enough
- * hasPermission(#projectId, 'CONNECTIONS', 'CREATE,UPDATE')
+ * hasPermission('CONNECTIONS', 'CREATE,UPDATE')
  * }</pre>
+ *
+ * <p>There is no project argument, and no null standing in for one. A permission is a module and an
+ * action, and it means the same thing in every project; which projects a user may open is
+ * {@code ProjectAccess}'s question, asserted inside the API methods that take a project id.</p>
  *
  * <p>Fails closed: an unauthenticated caller, an unknown module code, or an unparseable action all
  * deny. Omitting the project id on a PROJECT-scope module therefore denies as well, since that
@@ -40,21 +41,37 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
 
     private final PermissionChecker permissionChecker;
 
-    /** Two-argument form: {@code hasPermission('ROLES', 'CREATE')} - target is the module code. */
+    /**
+     * The form every annotation uses: {@code hasPermission('ROLES', 'CREATE')}.
+     *
+     * <p>Two arguments because a permission has two parts - a module and an action. It used to be
+     * called with three, the first a project id, back when a permission meant "this action on this
+     * module <em>in this project</em>". Project access is {@code ProjectAccess}'s now, asserted
+     * inside the API methods, so there is no third thing to pass and no null standing in for it.</p>
+     */
     @Override
     public boolean hasPermission(Authentication authentication, Object targetDomainObject, Object permission) {
-        return evaluate(authentication, null, targetDomainObject, permission);
+        return evaluate(authentication, targetDomainObject, permission);
     }
 
-    /** Three-argument form: {@code hasPermission(#projectId, 'CONNECTIONS', 'CREATE')}. */
+    /**
+     * The three-argument form, which nothing in this application uses.
+     *
+     * <p>Implemented only because {@code PermissionEvaluator} declares it, and it <b>denies</b>
+     * rather than quietly ignoring the extra argument. An expression reaching this overload is one
+     * written against the old project-scoped shape; answering it as though the first argument were
+     * meaningless would let that expression look like it still worked.</p>
+     */
     @Override
     public boolean hasPermission(Authentication authentication, Serializable targetId, String targetType,
                                  Object permission) {
-        return evaluate(authentication, targetId, targetType, permission);
+        log.warn("Refusing a three-argument hasPermission({}, {}, {}): a permission is a module and "
+                + "an action. Project access belongs in the service, via ProjectAccess.",
+                targetId, targetType, permission);
+        return false;
     }
 
-    private boolean evaluate(Authentication authentication, Object projectIdCandidate, Object moduleCode,
-                             Object permission) {
+    private boolean evaluate(Authentication authentication, Object moduleCode, Object permission) {
         Long userId = resolveUserId(authentication);
         if (userId == null || moduleCode == null || permission == null) {
             return false;
@@ -65,9 +82,8 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
             return false;
         }
 
-        Long projectId = toProjectId(projectIdCandidate);
         return actions.stream().anyMatch(action ->
-                permissionChecker.hasPermission(userId, projectId, moduleCode.toString(), action));
+                permissionChecker.hasPermission(userId, moduleCode.toString(), action));
     }
 
     private Long resolveUserId(Authentication authentication) {
@@ -77,22 +93,6 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
         return authentication.getPrincipal() instanceof AuthenticatedDetail detail ? detail.getId() : null;
     }
 
-    /** Accepts a Long or anything numeric-looking, since SpEL may hand over an Integer or String. */
-    private Long toProjectId(Object candidate) {
-        if (candidate == null) {
-            return null;
-        }
-        if (candidate instanceof Number number) {
-            return number.longValue();
-        }
-        try {
-            return Long.valueOf(candidate.toString());
-        } catch (NumberFormatException e) {
-            log.warn("Ignoring non-numeric project id '{}' in a permission check; treating as system scope.",
-                    candidate);
-            return null;
-        }
-    }
 
     /**
      * One action, or several comma separated - {@code RequiresPermission} renders an array of them

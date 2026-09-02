@@ -18,6 +18,7 @@ import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.enums.migration.IssueSeverity;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.service.profile.MappingService;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -58,6 +59,7 @@ public class DryRunService {
     private static final int SAMPLE_VALUE_LENGTH = 120;
 
     private final PreflightService preflightService;
+    private final ProjectAccess projectAccess;
     private final MappingService mappingService;
     private final SourceRowReader rowReader;
     private final RowComposer composer;
@@ -67,6 +69,7 @@ public class DryRunService {
 
     public DryRunRes run(Long projectId, Long profileId, DryRunReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         long startedAt = System.currentTimeMillis();
 
         PreflightService.Resolved resolved = preflightService.resolve(projectId, profileId);
@@ -134,6 +137,7 @@ public class DryRunService {
     public MappingPreviewRes preview(Long projectId, Long profileId, Long tableMappingId,
                                      MappingPreviewReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         PreflightService.Resolved resolved = preflightService.resolve(projectId, profileId);
 
         TableMappingRes table = resolved.includedTables().stream()

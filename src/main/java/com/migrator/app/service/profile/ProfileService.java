@@ -45,6 +45,7 @@ import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -78,6 +79,7 @@ import java.util.Set;
 public class ProfileService {
 
     private final MigrationProfileRepository profileRepository;
+    private final ProjectAccess projectAccess;
     private final ProfileTableMappingRepository tableMappingRepository;
     private final ProfileColumnMappingRepository columnMappingRepository;
     private final ProfileLookupRuleRepository lookupRuleRepository;
@@ -108,6 +110,7 @@ public class ProfileService {
     @Transactional
     public Long saveProfile(Long projectId, ProfileReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         // The source is whichever kind the request says, and exactly one of the two references
@@ -171,6 +174,7 @@ public class ProfileService {
 
     public PaginatedRes<ProfileRes> listProfiles(Long projectId, ProfileFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
@@ -180,13 +184,14 @@ public class ProfileService {
                 req.getConnectionId(),
                 req.getSearchValue(),
                 userId,
-                permissionService.administersProjects(userId),
+                projectAccess.isSystemAdmin(userId),
                 req.getPagination()));
     }
 
     /** The profile with its table mappings - what the wizard loads when it opens. */
     public ProfileDetailRes getProfileDetail(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = requireProfile(projectId, id);
         List<TableMappingRes> tables = listTableMappings(profile);
         return ProfileDetailRes.builder()
@@ -199,6 +204,7 @@ public class ProfileService {
     /** Runnable profiles, for the migration launcher in later slices. */
     public List<DropdownRes> listProfileOptions(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return profileMapper.getProfileOptions(projectId);
     }
@@ -211,6 +217,7 @@ public class ProfileService {
     @Transactional
     public Long duplicateProfile(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile source = requireProfile(projectId, id);
 
         MigrationProfile copy = profileRepository.save(MigrationProfile.builder()
@@ -302,6 +309,7 @@ public class ProfileService {
     @Transactional
     public ProfileStatus toggleProfile(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = requireProfile(projectId, id);
 
         if (profile.getStatus() == ProfileStatus.ACTIVE) {
@@ -320,6 +328,7 @@ public class ProfileService {
     @Transactional
     public Boolean deleteProfile(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         requireProfile(projectId, id);
         // Mappings are hard-deleted rather than soft: they have no meaning without their profile,
         // and leaving them behind would slowly fill the table with rows nothing can reach. The
@@ -335,6 +344,7 @@ public class ProfileService {
     /** Clears a project's profiles and their mappings; called when the project itself goes. */
     @Transactional
     public void deleteByProject(Long projectId) {
+        projectAccess.assertCanAccess(projectId);
         lookupRuleRepository.deleteAllByProject(projectId);
         transformationRepository.deleteAllByProject(projectId);
         validationRuleRepository.deleteAllByProject(projectId);
@@ -355,6 +365,7 @@ public class ProfileService {
      */
     public List<SchemaTableRes> listSourceTables(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = requireProfile(projectId, id);
         if (profile.getSourceKind().isDatabase()) {
             return connectionService.listTables(projectId, profile.getSourceConnectionId());
@@ -372,12 +383,14 @@ public class ProfileService {
 
     public List<SchemaTableRes> listDestinationTables(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return connectionService.listTables(
                 projectId, requireProfile(projectId, id).getDestinationConnectionId());
     }
 
     public List<SchemaColumnRes> listSourceColumns(Long projectId, Long id, String tableName) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = requireProfile(projectId, id);
         if (profile.getSourceKind().isDatabase()) {
             return connectionService.listColumns(projectId, profile.getSourceConnectionId(), tableName);
@@ -435,6 +448,7 @@ public class ProfileService {
 
     public List<SchemaColumnRes> listDestinationColumns(Long projectId, Long id, String tableName) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return connectionService.listColumns(
                 projectId, requireProfile(projectId, id).getDestinationConnectionId(), tableName);
     }
@@ -447,9 +461,10 @@ public class ProfileService {
      * the caller cannot see is not their business.
      */
     public MigrationProfile requireProfile(Long projectId, Long id) {
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = loadProfile(projectId, id);
         // An Excel-sourced profile has no source connection to be reachable; its workbook is scoped
-        // to the project, which the caller has already been checked against.
+        // to the project, which loadProfile has already checked the caller against.
         if (profile.getSourceKind().isDatabase()) {
             assertConnectionReachable(projectId, profile.getSourceConnectionId());
         }
@@ -470,6 +485,10 @@ public class ProfileService {
      * <p>Only the engine may call this, and only for a run whose start was already authorised.</p>
      */
     public MigrationProfile loadProfile(Long projectId, Long id) {
+        projectAccess.assertCanAccess(projectId);
+        // Every profile-scoped call arrives through here, so this is where the project in the URL
+        // stops being editable into somebody else's.
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = EntityLookupUtil.findByIdOrThrow(profileRepository, id, "Migration profile");
         if (!profile.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration profile not found.");

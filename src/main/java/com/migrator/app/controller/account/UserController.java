@@ -54,7 +54,7 @@ public class UserController extends BaseController {
      * project needs a user list without granting full access to the Users screen.
      */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
-    @RequiresPermission(module = ModuleCode.USERS, action = PermissionAction.VIEW, orProjectAdmin = true)
+    @RequiresPermission(module = ModuleCode.USERS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> userOptions() {
         return ResponseEntity.ok(
                 successResponse(

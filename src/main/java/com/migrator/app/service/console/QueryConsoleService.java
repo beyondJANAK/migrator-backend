@@ -27,6 +27,7 @@ import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.connection.DynamicDataSourceService;
 import com.migrator.app.service.console.SqlStatementAnalyzer.ParsedStatement;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -88,6 +89,7 @@ public class QueryConsoleService {
     private static final int BINARY_PREVIEW_BYTES = 32;
 
     private final SqlStatementAnalyzer sqlStatementAnalyzer;
+    private final ProjectAccess projectAccess;
     private final ConnectionService connectionService;
     private final DynamicDataSourceService dynamicDataSourceService;
     private final QueryHistoryRepository queryHistoryRepository;
@@ -100,6 +102,7 @@ public class QueryConsoleService {
     /** Runs a script, or refuses it and says why. */
     public QueryExecRes execute(Long projectId, QueryExecReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
 
         DbConnection connection = connectionService.requireUsableConnection(projectId, req.getConnectionId());
         List<ParsedStatement> statements = sqlStatementAnalyzer.analyze(req.getSql());
@@ -137,6 +140,7 @@ public class QueryConsoleService {
     /** The caller's own past statements, newest first. */
     public PaginatedRes<QueryHistoryRes> listHistory(Long projectId, QueryHistoryFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return PaginatedResHandler.getPaginatedData(queryConsoleMapper.getHistory(
                 projectId, authenticatedUser.getId(), req.getConnectionId(),
                 req.isFailedOnly(), req.getSearchValue(), req.getPagination()));
@@ -198,7 +202,10 @@ public class QueryConsoleService {
         Long userId = authenticatedUser.getId();
         for (ParsedStatement statement : statements) {
             StatementKind kind = statement.kind();
-            if (!permissionService.hasPermission(userId, projectId, ModuleCode.SQL_CONSOLE.code(), kind.getRequiredAction())) {
+            // The module grant only. Reaching this project at all was settled before the request
+            // got here, by ProjectAccessInterceptor on the URL.
+            if (!permissionService.hasPermission(userId, ModuleCode.SQL_CONSOLE.code(),
+                    kind.getRequiredAction())) {
                 throw new AccessDeniedException(
                         "You do not have permission to run a %s statement in this project."
                                 .formatted(kind.getLabel().toLowerCase()));

@@ -30,5 +30,15 @@ public class InitRes {
     private List<ModuleRes> modules;
 
     /** Projects the user may open, each with the environments their membership reaches. */
-    private List<ProjectInitRes> projects;
+    // Projects are deliberately not here.
+    //
+    // They were, and they were the one thing in this payload that could grow without bound: an
+    // administrator reaches every project, so login materialised the whole installation. They were
+    // sent because the frontend gated project-scoped controls locally, which meant a permission had
+    // to mean "this action, on this module, in this project" — three things at once.
+    //
+    // A permission is a module and an action. Which projects a user may open is a different
+    // question, answered by the API: list endpoints filter to what the caller may reach, and
+    // anything addressed by id checks it explicitly. So the frontend no longer needs the list, and
+    // login no longer carries it.
 }

@@ -45,7 +45,7 @@ public class QueryConsoleController extends BaseController {
      * are a 200: a refusal pending confirmation is an answer, not a failure.
      */
     @PostMapping(ApiConstants.Console.EXECUTE)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> execute(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryExecReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -54,7 +54,7 @@ public class QueryConsoleController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Console.TABS)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listTabs(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -64,7 +64,7 @@ public class QueryConsoleController extends BaseController {
 
     /** Create or update one tab. Called on a debounce while the user types, so it stays cheap. */
     @PostMapping(ApiConstants.Console.TABS)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> saveTab(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryTabReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -74,7 +74,7 @@ public class QueryConsoleController extends BaseController {
 
     /** Applies a complete tab order. Sent whole, for the reason in {@code QueryTabService}. */
     @PostMapping(ApiConstants.Console.REORDER_TABS)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> reorderTabs(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<TabOrderReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -83,7 +83,7 @@ public class QueryConsoleController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Console.DELETE_TAB)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> deleteTab(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -93,7 +93,7 @@ public class QueryConsoleController extends BaseController {
 
     /** The caller's own past statements. Private, so there is no permission that widens it. */
     @PostMapping(ApiConstants.Console.HISTORY)
-    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.SQL_CONSOLE, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listHistory(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<QueryHistoryFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(

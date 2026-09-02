@@ -21,6 +21,7 @@ import com.migrator.app.repo.excel.ExcelSheetRepository;
 import com.migrator.app.repo.excel.ExcelSourceRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.migration.source.ExcelSheets;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,7 @@ public class ExcelImportService {
     private static final Set<String> ALLOWED = Set.of("xlsx", "xls");
 
     private final ExcelSourceRepository sourceRepository;
+    private final ProjectAccess projectAccess;
     private final ExcelSheetRepository sheetRepository;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
@@ -75,6 +77,7 @@ public class ExcelImportService {
     @Transactional
     public ExcelSourceRes upload(Long projectId, MultipartFile file) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         if (file == null || file.isEmpty()) {
@@ -122,6 +125,7 @@ public class ExcelImportService {
 
     public List<ExcelSourceRes> list(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return sourceRepository.findByProject(projectId).stream().map(this::toRes).toList();
     }
@@ -129,6 +133,7 @@ public class ExcelImportService {
     /** §7 "Select Sheet" - the workbook with every sheet and its columns. */
     public ExcelSourceRes get(Long projectId, Long sourceId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         ExcelSource source = require(projectId, sourceId);
         ExcelSourceRes res = toRes(source);
         res.setSheets(sheetRepository.findBySource(sourceId).stream().map(this::toRes).toList());
@@ -146,6 +151,7 @@ public class ExcelImportService {
     public SheetPreviewRes preview(Long projectId, Long sourceId, String sheetName,
                                    SheetHeaderReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         ExcelSource source = require(projectId, sourceId);
         if (source.getParseError() != null) {
             throw new BadRequestException(source.getFileName() + " could not be read: "
@@ -189,6 +195,7 @@ public class ExcelImportService {
     @Transactional
     public Boolean delete(Long projectId, Long sourceId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         ExcelSource source = require(projectId, sourceId);
         long inUse = sourceRepository.countProfilesUsing(sourceId);
         if (inUse > 0) {
@@ -268,6 +275,7 @@ public class ExcelImportService {
     }
 
     private ExcelSource require(Long projectId, Long sourceId) {
+        projectAccess.assertCanAccess(projectId);
         ExcelSource source = EntityLookupUtil.findByIdOrThrow(
                 sourceRepository, sourceId, "Uploaded workbook");
         if (!source.getProjectId().equals(projectId)) {

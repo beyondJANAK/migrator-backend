@@ -33,6 +33,7 @@ import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.repo.migration.MigrationRunTableRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.profile.ProfileService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,7 @@ public class MigrationRunService {
     private static final int FAILURE_SUMMARY_LIMIT = 20;
 
     private final MigrationRunRepository runRepository;
+    private final ProjectAccess projectAccess;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository recordEventRepository;
@@ -84,6 +86,7 @@ public class MigrationRunService {
     @Transactional
     public Long startRun(Long projectId, Long profileId, StartRunReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
 
         if (profile.getStatus() != ProfileStatus.ACTIVE) {
@@ -155,6 +158,7 @@ public class MigrationRunService {
     @Transactional
     public MigrationStatus pauseRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canPause()) {
             throw new BadRequestException("This run is " + run.getStatus().getLabel().toLowerCase()
@@ -175,6 +179,7 @@ public class MigrationRunService {
     @Transactional
     public MigrationStatus resumeRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canResume()) {
             throw new BadRequestException("Only a paused run can be resumed; this one is "
@@ -201,6 +206,7 @@ public class MigrationRunService {
     @Transactional
     public MigrationStatus cancelRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canCancel()) {
             throw new BadRequestException("This run has already finished.");
@@ -219,6 +225,7 @@ public class MigrationRunService {
 
     public PaginatedRes<MigrationRunRes> listRuns(Long projectId, RunFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return PaginatedResHandler.getPaginatedData(runMapper.getRuns(
                 projectId,
@@ -231,6 +238,7 @@ public class MigrationRunService {
     /** One run with its per-table progress and a summary of what failed. */
     public MigrationRunRes getRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         MigrationRunRes res = toRes(run);
         res.setTables(runTableRepository.findByRun(runId).stream().map(this::toRes).toList());
@@ -249,6 +257,7 @@ public class MigrationRunService {
     @Transactional
     public Boolean releaseIdentityMap(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().isTerminal()) {
             throw new BadRequestException("The identity map is in use while the run is "
@@ -265,6 +274,7 @@ public class MigrationRunService {
     /** Clears a project's runs and everything under them; called when the project itself goes. */
     @Transactional
     public void deleteByProject(Long projectId) {
+        projectAccess.assertCanAccess(projectId);
         // Events first: they point at the failed records, so clearing them afterwards would be
         // clearing rows whose owner has already gone.
         recordEventRepository.deleteAllByProject(projectId);
@@ -329,6 +339,8 @@ public class MigrationRunService {
      * to read what was migrated into its production database.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        // Every run-scoped call comes through here.
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");
         if (!run.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration run not found.");

@@ -38,7 +38,7 @@ public class ConnectionController extends BaseController {
     private final ConnectionService connectionService;
 
     @PostMapping
-    @RequiresSavePermission(module = ModuleCode.CONNECTIONS, project = "#projectId")
+    @RequiresSavePermission(module = ModuleCode.CONNECTIONS)
     public ResponseEntity<GlobalApiRes<?>> saveConnection(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -47,7 +47,7 @@ public class ConnectionController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listConnections(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -56,7 +56,7 @@ public class ConnectionController extends BaseController {
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> getConnection(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -66,7 +66,7 @@ public class ConnectionController extends BaseController {
 
     /** Id/name pairs for one environment, for the migration profile pickers. */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> connectionOptions(@PathVariable Long projectId, @RequestParam Long environmentId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -80,7 +80,7 @@ public class ConnectionController extends BaseController {
      * the server dial arbitrary hosts.
      */
     @PostMapping(ApiConstants.Connection.TEST)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, project = "#projectId",
+    @RequiresPermission(module = ModuleCode.CONNECTIONS,
             action = {PermissionAction.CREATE, PermissionAction.UPDATE})
     public ResponseEntity<GlobalApiRes<?>> testConnection(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ConnectionTestReq> request) {
         return ResponseEntity.ok(
@@ -90,7 +90,7 @@ public class ConnectionController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> toggleConnection(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -99,7 +99,7 @@ public class ConnectionController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.DELETE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.DELETE)
     public ResponseEntity<GlobalApiRes<?>> deleteConnection(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -109,7 +109,7 @@ public class ConnectionController extends BaseController {
 
     /** Schema introspection - the input to table and column mapping in slice 5. */
     @GetMapping(ApiConstants.Connection.TABLES)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listTables(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -118,7 +118,7 @@ public class ConnectionController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Connection.COLUMNS)
-    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listColumns(@PathVariable Long projectId, @PathVariable Long id, @RequestParam String tableName) {
         return ResponseEntity.ok(
                 successResponse(

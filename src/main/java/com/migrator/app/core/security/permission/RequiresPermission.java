@@ -11,40 +11,38 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Gates an endpoint on a module permission, with the module and action given as enums rather than
- * as text inside a SpEL string.
+ * Gates an endpoint on a module permission: may this user perform this action on this screen.
  *
  * <pre>{@code
- * // SYSTEM-scope module
- * @RequiresPermission(module = ModuleCode.PROJECTS, action = PermissionAction.VIEW)
- *
- * // PROJECT-scope module: the project comes from the path
- * @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW,
- *                     project = "#projectId")
+ * @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
  *
  * // several actions: holding any one of them is enough
- * @RequiresPermission(module = ModuleCode.CONNECTIONS, project = "#projectId",
+ * @RequiresPermission(module = ModuleCode.CONNECTIONS,
  *                     action = {PermissionAction.CREATE, PermissionAction.UPDATE})
  * }</pre>
  *
- * <p>This is still ordinary Spring method security - it is a meta-annotation over
- * {@link PreAuthorize} whose placeholders Spring Security fills in from the attributes below
- * (enabled by the {@code AnnotationTemplateExpressionDefaults} bean in
- * {@link MethodSecurityConfig}). The expression it expands to is exactly what used to be written
- * out by hand; what changes is that a typo can no longer reach runtime.</p>
+ * <h3>It says nothing about which project</h3>
+ * <p>A permission is a role's grant on a module — four actions on a screen — and that is all this
+ * asks. <b>Whether the caller may reach a particular project is a different question with a
+ * different answer</b>, and it used to be answered here: the annotation took a {@code project}
+ * expression and the evaluator resolved membership as part of the same check.</p>
  *
- * <p>The expression below is a template, not a finished expression, so an IDE that parses it as
- * SpEL reports the unquoted placeholders as unresolvable variables - hence the suppression. They
- * are replaced with these attributes' values before anything parses it.</p>
+ * <p>Conflating the two was wrong in a way that showed. It made every endpoint restate its project
+ * in a SpEL string, so a new endpoint could silently omit it and be unguarded with nothing failing.
+ * It made a permission mean two things at once, so "does this role grant CONNECTIONS:VIEW" could
+ * not be answered without also knowing where. And it pushed the same conflation into the frontend,
+ * which grew a {@code canInProject} that needed the whole project list in the login payload to
+ * evaluate.</p>
+ *
+ * <p>Project reachability is now enforced by {@link ProjectAccessInterceptor}, on the URL, for every
+ * route that carries a {@code projectId} — one place, applied automatically, impossible to forget
+ * on a new endpoint.</p>
  */
 @Documented
 @Target({ElementType.METHOD, ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @SuppressWarnings("SpringElInspection")
-@PreAuthorize(
-        "({orProjectAdmin} and hasPermission(null, 'PROJECTS', 'UPDATE'))"
-        + " or hasPermission({project}, '{module}', '{action}')"
-)
+@PreAuthorize("hasPermission('{module}', '{action}')")
 public @interface RequiresPermission {
 
     /** The screen being acted on. */
@@ -53,16 +51,4 @@ public @interface RequiresPermission {
     /** Holding any one of these is enough - they are alternatives, not a required set. */
     PermissionAction[] action();
 
-    /**
-     * SpEL for the project a PROJECT-scope grant is resolved in, normally {@code "#projectId"}.
-     * The default, the literal {@code null}, means SYSTEM scope.
-     */
-    String project() default "null";
-
-    /**
-     * Also admit anyone who can update projects. For the option/dropdown endpoints an admin needs
-     * while assigning members: choosing which environment to confine someone to needs the list of
-     * environments, and that must not require handing them the Environments screen as well.
-     */
-    boolean orProjectAdmin() default false;
 }

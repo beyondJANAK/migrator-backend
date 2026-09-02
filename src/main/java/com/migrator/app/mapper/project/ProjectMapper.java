@@ -37,9 +37,20 @@ public interface ProjectMapper {
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
                                        or p.code ilike '%' || #{searchValue} || '%')
               and (#{status} = '' or p.status = #{status})
+              -- The access rule, and the one this query was missing entirely: an administrator sees
+              -- every project, anybody else sees the ones they were assigned to or created. Without
+              -- it, the Projects screen listed the whole installation to every signed-in user —
+              -- names, codes and member counts of projects they cannot open.
+              and (#{isAdmin} = true
+                   or p.created_by = #{userId}
+                   or exists (select 1 from project_members pm
+                               where pm.user_id = #{userId} and pm.project_id = p.id
+                                 and pm.is_active = true))
             order by p.name
             """)
     Page<ProjectRes> getProjects(@Param("searchValue") String searchValue, @Param("status") String status,
+                                 @Param("userId") Long userId,
+                                 @Param("isAdmin") boolean isAdmin,
                                  Page<ProjectRes> page);
 
     /**
@@ -97,13 +108,17 @@ public interface ProjectMapper {
             from projects p
             where p.is_active = true
               and p.status = 'ACTIVE'
-              and (#{seesAllProjects} = true
+              -- The system administrator sees every project; anybody else sees the ones they
+              -- created or were assigned to. When the flag is true the user clauses are never
+              -- evaluated, so an administrator's list costs no membership lookup.
+              and (#{isAdmin} = true
+                   or p.created_by = #{userId}
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = p.id and pm.is_active = true))
             order by p.name
             """)
     List<DropdownRes> getAccessibleProjects(@Param("userId") Long userId,
-                                            @Param("seesAllProjects") boolean seesAllProjects);
+                                            @Param("isAdmin") boolean isAdmin);
 
     @Select("""
             select p.id          as id,
@@ -117,13 +132,17 @@ public interface ProjectMapper {
               and p.status = 'ACTIVE'
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
                                        or p.code ilike '%' || #{searchValue} || '%')
-              and (#{seesAllProjects} = true
+              -- The system administrator sees every project; anybody else sees the ones they
+              -- created or were assigned to. When the flag is true the user clauses are never
+              -- evaluated, so an administrator's list costs no membership lookup.
+              and (#{isAdmin} = true
+                   or p.created_by = #{userId}
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = p.id and pm.is_active = true))
             order by p.name
             """)
     Page<ProjectPickRes> pickProjects(@Param("userId") Long userId,
-                                      @Param("seesAllProjects") boolean seesAllProjects,
+                                      @Param("isAdmin") boolean isAdmin,
                                       @Param("searchValue") String searchValue,
                                       Page<ProjectPickRes> page);
 }

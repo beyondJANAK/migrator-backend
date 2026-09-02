@@ -28,6 +28,7 @@ import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,7 @@ import java.util.List;
 public class ConnectionService {
 
     private final DbConnectionRepository dbConnectionRepository;
+    private final ProjectAccess projectAccess;
     private final ConnectionMapper connectionMapper;
     private final EnvironmentRepository environmentRepository;
     private final ProjectRepository projectRepository;
@@ -64,6 +66,7 @@ public class ConnectionService {
     @Transactional
     public Long saveConnection(Long projectId, ConnectionReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         assertEnvironmentReachable(projectId, req.getEnvironmentId());
         assertNameAvailable(req.getEnvironmentId(), req.getName(), req.getId());
 
@@ -119,6 +122,7 @@ public class ConnectionService {
 
     public PaginatedRes<ConnectionRes> listConnections(Long projectId, ConnectionFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         if (req.getEnvironmentId() != null) {
             assertEnvironmentReachable(projectId, req.getEnvironmentId());
@@ -127,17 +131,19 @@ public class ConnectionService {
         Long userId = authenticatedUser.getId();
         return PaginatedResHandler.getPaginatedData(connectionMapper.getConnections(
                 projectId, req.getEnvironmentId(), req.getSearchValue(),
-                userId, permissionService.administersProjects(userId), req.getPagination()));
+                userId, projectAccess.isSystemAdmin(userId), req.getPagination()));
     }
 
     public ConnectionRes getConnectionById(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return toRes(loadInProject(projectId, id));
     }
 
     /** Enabled connections in one environment, for the profile pickers in later slices. */
     public List<DropdownRes> listConnectionOptions(Long projectId, Long environmentId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         assertEnvironmentReachable(projectId, environmentId);
         return connectionMapper.getConnectionOptions(environmentId);
     }
@@ -146,6 +152,7 @@ public class ConnectionService {
     @Transactional
     public Boolean toggleConnection(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         DbConnection connection = loadInProject(projectId, id);
         connection.setEnabled(!connection.isEnabled());
         dbConnectionRepository.save(connection);
@@ -157,6 +164,7 @@ public class ConnectionService {
     @Transactional
     public Boolean deleteConnection(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         loadInProject(projectId, id);
         dbConnectionRepository.deleteById(id);
         dynamicDataSourceService.evict(id);
@@ -169,6 +177,7 @@ public class ConnectionService {
      */
     public ConnectionTestRes testConnection(Long projectId, ConnectionTestReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
 
         String password = req.getPassword();
         if ((password == null || password.isBlank()) && req.getId() != null) {
@@ -185,12 +194,14 @@ public class ConnectionService {
     /** Tables in the connected database - the input to table mapping in slice 5. */
     public List<SchemaTableRes> listTables(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return dynamicDataSourceService.listTables(loadEnabledInProject(projectId, id));
     }
 
     /** Columns of one table, with its primary and foreign keys - the input to column mapping. */
     public List<SchemaColumnRes> listColumns(Long projectId, Long id, String tableName) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         if (tableName == null || tableName.isBlank()) {
             throw new BadRequestException("A table name is required.");
         }
@@ -214,8 +225,9 @@ public class ConnectionService {
         if (!connection.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Connection not found.");
         }
-        if (!permissionService.canReachEnvironment(
-                authenticatedUser.getId(), projectId, connection.getEnvironmentId())) {
+        // Not found rather than forbidden: whether a connection exists in an environment somebody
+        // cannot reach is not their business to learn from an error message.
+        if (!projectAccess.canAccessEnvironment(projectId, connection.getEnvironmentId())) {
             throw new ResourceNotFoundException("Connection not found.");
         }
         return connection;
@@ -229,6 +241,7 @@ public class ConnectionService {
      * cannot be forgotten in one place and remembered in another.
      */
     public DbConnection requireUsableConnection(Long projectId, Long id) {
+        projectAccess.assertCanAccess(projectId);
         return loadEnabledInProject(projectId, id);
     }
 
@@ -240,6 +253,7 @@ public class ConnectionService {
      * {@link #requireUsableConnection} instead.
      */
     public DbConnection requireReachableConnection(Long projectId, Long id) {
+        projectAccess.assertCanAccess(projectId);
         return loadInProject(projectId, id);
     }
 
@@ -259,7 +273,7 @@ public class ConnectionService {
         if (!environment.getProjectId().equals(projectId)) {
             throw new BadRequestException("That environment does not belong to this project.");
         }
-        if (!permissionService.canReachEnvironment(authenticatedUser.getId(), projectId, environmentId)) {
+        if (!projectAccess.canAccessEnvironment(projectId, environmentId)) {
             throw new AccessDeniedException("You are not assigned to this environment.");
         }
     }

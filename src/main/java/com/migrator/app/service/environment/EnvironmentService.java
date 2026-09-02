@@ -23,6 +23,7 @@ import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ import java.util.List;
 public class EnvironmentService {
 
     private final EnvironmentRepository environmentRepository;
+    private final ProjectAccess projectAccess;
     private final EnvironmentMapper environmentMapper;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
@@ -54,6 +56,7 @@ public class EnvironmentService {
     @Transactional
     public Long saveEnvironment(Long projectId, EnvironmentReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         assertNameAvailable(projectId, req.getName(), req.getId());
 
@@ -84,6 +87,7 @@ public class EnvironmentService {
      */
     public List<EnvironmentRes> listEnvironments(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
@@ -92,6 +96,7 @@ public class EnvironmentService {
 
     public PaginatedRes<EnvironmentPickRes> pickEnvironments(Long projectId, SearchFilter req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         Long userId = authenticatedUser.getId();
         return PaginatedResHandler.getPaginatedData(environmentMapper.pickEnvironments(
@@ -105,6 +110,7 @@ public class EnvironmentService {
     /** Enabled environments as id/name pairs, for pickers (connections, access scopes). */
     public List<DropdownRes> listEnvironmentOptions(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         return environmentMapper.getEnvironmentOptions(projectId);
     }
@@ -114,6 +120,7 @@ public class EnvironmentService {
      * way the list is, so the project switcher never names an environment the user cannot open.
      */
     public List<DropdownRes> listAccessibleOptions(Long projectId, Long userId) {
+        projectAccess.assertCanAccess(projectId);
         return environmentMapper.getEnvironments(projectId, userId, seesEveryEnvironment(userId, projectId))
                 .stream()
                 .filter(EnvironmentRes::isEnabled)
@@ -126,6 +133,7 @@ public class EnvironmentService {
 
     public EnvironmentRes getEnvironmentById(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return toRes(loadInProject(projectId, id));
     }
 
@@ -133,6 +141,7 @@ public class EnvironmentService {
     @Transactional
     public Boolean toggleEnvironment(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         Environment environment = loadInProject(projectId, id);
         environment.setEnabled(!environment.isEnabled());
         environmentRepository.save(environment);
@@ -148,6 +157,7 @@ public class EnvironmentService {
     @Transactional
     public Boolean deleteEnvironment(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         loadInProject(projectId, id);
 
         connectionService.deleteByEnvironment(id);
@@ -164,6 +174,7 @@ public class EnvironmentService {
     @Transactional
     public Boolean reorderEnvironments(Long projectId, EnvironmentOrderReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         List<Long> ids = req.getEnvironmentIds();
@@ -186,7 +197,7 @@ public class EnvironmentService {
      * Anyone else sees only the environments they were assigned to.
      */
     private boolean seesEveryEnvironment(Long userId, Long projectId) {
-        return permissionService.administersProjects(userId)
+        return projectAccess.isSystemAdmin(userId)
                 || projectMemberRepository.coversWholeProject(userId, projectId);
     }
 

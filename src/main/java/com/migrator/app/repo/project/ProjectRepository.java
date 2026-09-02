@@ -17,4 +17,17 @@ public interface ProjectRepository extends GenericRepo<Project, Long> {
     /** Uniqueness spans archived and soft-deleted rows, so a name is never silently reused. */
     @Query(value = "select * from projects p where p.name ilike ?1", nativeQuery = true)
     Optional<Project> findByName(String name);
+
+    /**
+     * Whether this user created the project.
+     *
+     * <p>Access, not ownership. Somebody creating a project is on its screens immediately - before
+     * anybody, themselves included, has been added as a member - so without this, creating a project
+     * would lock you out of it.</p>
+     */
+    @Query(value = """
+            select exists(select 1 from projects p
+                          where p.id = ?1 and p.created_by = ?2 and p.is_active = true)
+    """, nativeQuery = true)
+    boolean isCreatedBy(Long projectId, Long userId);
 }

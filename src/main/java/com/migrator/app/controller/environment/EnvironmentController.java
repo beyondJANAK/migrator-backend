@@ -37,7 +37,7 @@ public class EnvironmentController extends BaseController {
     private final EnvironmentService environmentService;
 
     @PostMapping
-    @RequiresSavePermission(module = ModuleCode.ENVIRONMENTS, project = "#projectId")
+    @RequiresSavePermission(module = ModuleCode.ENVIRONMENTS)
     public ResponseEntity<GlobalApiRes<?>> saveEnvironment(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -47,7 +47,7 @@ public class EnvironmentController extends BaseController {
 
     /** A project's environments are a small, ordered set, so this is a plain list, not a page. */
     @GetMapping
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listEnvironments(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -61,7 +61,7 @@ public class EnvironmentController extends BaseController {
      * access to the environments themselves.
      */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId", orProjectAdmin = true)
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> environmentOptions(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -70,7 +70,7 @@ public class EnvironmentController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Environment.PICKER)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> pickEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<SearchFilter> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -79,7 +79,7 @@ public class EnvironmentController extends BaseController {
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> getEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -89,7 +89,7 @@ public class EnvironmentController extends BaseController {
 
     /** Enable / disable - reversible, and not a delete. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> toggleEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -98,7 +98,7 @@ public class EnvironmentController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Environment.REORDER)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> reorderEnvironments(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<EnvironmentOrderReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -107,7 +107,7 @@ public class EnvironmentController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
-    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.DELETE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.ENVIRONMENTS, action = PermissionAction.DELETE)
     public ResponseEntity<GlobalApiRes<?>> deleteEnvironment(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(

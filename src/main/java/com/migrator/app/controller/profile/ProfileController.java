@@ -45,7 +45,7 @@ public class ProfileController extends BaseController {
     private final MappingService mappingService;
 
     @PostMapping
-    @RequiresSavePermission(module = ModuleCode.MIGRATION_PROFILES, project = "#projectId")
+    @RequiresSavePermission(module = ModuleCode.MIGRATION_PROFILES)
     public ResponseEntity<GlobalApiRes<?>> saveProfile(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ProfileReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -54,7 +54,7 @@ public class ProfileController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listProfiles(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<ProfileFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -63,7 +63,7 @@ public class ProfileController extends BaseController {
     }
 
     @GetMapping(GlobalApiConstants.Generic.FETCH_BY_ID)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> getProfile(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -73,7 +73,7 @@ public class ProfileController extends BaseController {
 
     /** Runnable profiles only, for the migration launcher in later slices. */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> profileOptions(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -83,7 +83,7 @@ public class ProfileController extends BaseController {
 
     /** §5 "Duplicate" - a new profile, so CREATE rather than UPDATE. */
     @PostMapping(ApiConstants.Profile.DUPLICATE)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.CREATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> duplicateProfile(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -93,7 +93,7 @@ public class ProfileController extends BaseController {
 
     /** §5 "Activate / Deactivate". Refused with a reason when the profile could not actually run. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> toggleProfile(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -102,7 +102,7 @@ public class ProfileController extends BaseController {
     }
 
     @PostMapping(GlobalApiConstants.Generic.DELETE)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.DELETE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.DELETE)
     public ResponseEntity<GlobalApiRes<?>> deleteProfile(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -113,7 +113,7 @@ public class ProfileController extends BaseController {
     // --- schema, for the mapping screens ------------------------------------------------------
 
     @GetMapping(ApiConstants.Profile.SOURCE_TABLES)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> sourceTables(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -122,7 +122,7 @@ public class ProfileController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Profile.DESTINATION_TABLES)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> destinationTables(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -131,7 +131,7 @@ public class ProfileController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Profile.SOURCE_COLUMNS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> sourceColumns(@PathVariable Long projectId, @PathVariable Long id, @RequestParam String tableName) {
         return ResponseEntity.ok(
                 successResponse(
@@ -140,7 +140,7 @@ public class ProfileController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Profile.DESTINATION_COLUMNS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> destinationColumns(@PathVariable Long projectId, @PathVariable Long id, @RequestParam String tableName) {
         return ResponseEntity.ok(
                 successResponse(
@@ -151,7 +151,7 @@ public class ProfileController extends BaseController {
     // --- table mappings (§8) -------------------------------------------------------------------
 
     @GetMapping(ApiConstants.Profile.TABLE_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listTableMappings(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -160,7 +160,7 @@ public class ProfileController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Profile.TABLE_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> saveTableMappings(@PathVariable Long projectId, @PathVariable Long id, @Valid @RequestBody GlobalApiReq<TableMappingsReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -173,7 +173,7 @@ public class ProfileController extends BaseController {
      * through {@link #saveTableMappings}.
      */
     @GetMapping(ApiConstants.Profile.SUGGEST_TABLE_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> suggestTableMappings(@PathVariable Long projectId, @PathVariable Long id) {
         return ResponseEntity.ok(
                 successResponse(
@@ -182,7 +182,7 @@ public class ProfileController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Profile.DELETE_TABLE_MAPPING)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> deleteTableMapping(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long tableMappingId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -193,7 +193,7 @@ public class ProfileController extends BaseController {
     // --- column mappings (§9) ------------------------------------------------------------------
 
     @GetMapping(ApiConstants.Profile.COLUMN_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listColumnMappings(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long tableMappingId) {
         return ResponseEntity.ok(
                 successResponse(
@@ -202,7 +202,7 @@ public class ProfileController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Profile.COLUMN_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> saveColumnMappings(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long tableMappingId, @Valid @RequestBody GlobalApiReq<ColumnMappingsReq> request) {
         return ResponseEntity.ok(
                 successResponse(
@@ -212,7 +212,7 @@ public class ProfileController extends BaseController {
 
     /** §9 "Auto Mapping" - a proposal for every destination column, matched or not. */
     @GetMapping(ApiConstants.Profile.SUGGEST_COLUMN_MAPPINGS)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> suggestColumnMappings(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long tableMappingId) {
         return ResponseEntity.ok(
                 successResponse(

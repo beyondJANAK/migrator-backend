@@ -12,6 +12,7 @@ import com.migrator.app.dto.res.history.HistoryStatsRes;
 import com.migrator.app.dto.res.history.MigrationHistoryRes;
 import com.migrator.app.mapper.history.MigrationHistoryMapper;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -31,7 +32,7 @@ import java.util.List;
  * {@code MIGRATION_HISTORY:VIEW} app-wide, and project membership decides where it applies. The
  * controller's annotation settles the grant. The membership half cannot be an annotation here,
  * because the list spans projects and there is no single project to check - so it is a predicate
- * inside every query, resolved from the same {@code administersProjects} bypass the rest of the
+ * inside every query, resolved from the same {@code isSystemAdmin} bypass the rest of the
  * application uses rather than reinvented.</p>
  */
 @Service
@@ -39,6 +40,7 @@ import java.util.List;
 public class MigrationHistoryService {
 
     private final MigrationHistoryMapper historyMapper;
+    private final ProjectAccess projectAccess;
     private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
     private final String className = this.getClass().getName();
@@ -48,7 +50,7 @@ public class MigrationHistoryService {
         Scope scope = scope();
         return PaginatedResHandler.getPaginatedData(historyMapper.getHistory(
                 scope.userId(),
-                scope.seesAllProjects(),
+                scope.isAdmin(),
                 req.getProjectId(),
                 req.getProfileId(),
                 req.getStatus() == null ? "" : req.getStatus().name(),
@@ -73,7 +75,7 @@ public class MigrationHistoryService {
         Scope scope = scope();
         return historyMapper.getStats(
                 scope.userId(),
-                scope.seesAllProjects(),
+                scope.isAdmin(),
                 req.getProjectId(),
                 req.getProfileId(),
                 req.getStatus() == null ? "" : req.getStatus().name(),
@@ -89,7 +91,7 @@ public class MigrationHistoryService {
     public List<DropdownRes> projectsWithHistory() {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Scope scope = scope();
-        return historyMapper.getProjectsWithHistory(scope.userId(), scope.seesAllProjects());
+        return historyMapper.getProjectsWithHistory(scope.userId(), scope.isAdmin());
     }
 
     /** The profiles that appear in this caller's history, narrowed by project when one is chosen. */
@@ -97,18 +99,18 @@ public class MigrationHistoryService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         Scope scope = scope();
         return historyMapper.getProfilesWithHistory(
-                scope.userId(), scope.seesAllProjects(), projectId);
+                scope.userId(), scope.isAdmin(), projectId);
     }
 
     // --- internals -------------------------------------------------------------------------------
 
     /** Who is asking, and whether they administer the whole set of projects. */
-    private record Scope(Long userId, boolean seesAllProjects) {
+    private record Scope(Long userId, boolean isAdmin) {
     }
 
     private Scope scope() {
         Long userId = authenticatedUser.getId();
-        return new Scope(userId, permissionService.administersProjects(userId));
+        return new Scope(userId, projectAccess.isSystemAdmin(userId));
     }
 
     /**

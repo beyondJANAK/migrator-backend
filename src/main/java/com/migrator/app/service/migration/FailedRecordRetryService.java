@@ -18,6 +18,7 @@ import com.migrator.app.enums.profile.ResolvePhase;
 import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -71,6 +72,7 @@ public class FailedRecordRetryService {
     public static final int MAX_RETRY_PER_REQUEST = 1_000;
 
     private final MigrationRunRepository runRepository;
+    private final ProjectAccess projectAccess;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
     private final PreflightService preflightService;
@@ -91,6 +93,7 @@ public class FailedRecordRetryService {
      * itself.</p>
      */
     public RetryOutcomeRes retry(Long projectId, Long runId, List<Long> recordIds) {
+        projectAccess.assertCanAccess(projectId);
         MigrationRun run = requireRetryableRun(projectId, runId);
 
         List<MigrationFailedRecord> selected = recordIds == null || recordIds.isEmpty()

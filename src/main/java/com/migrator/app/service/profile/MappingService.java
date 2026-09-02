@@ -26,6 +26,7 @@ import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.service.connection.ConnectionService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -63,6 +64,7 @@ public class MappingService {
     private static final int MAX_COLUMN_MAPPINGS = 500;
 
     private final ProfileTableMappingRepository tableMappingRepository;
+    private final ProjectAccess projectAccess;
     private final ProfileColumnMappingRepository columnMappingRepository;
     private final ProfileService profileService;
     private final ConnectionService connectionService;
@@ -76,6 +78,7 @@ public class MappingService {
 
     public List<TableMappingRes> listTableMappings(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         return profileService.listTableMappings(profile);
     }
@@ -85,6 +88,7 @@ public class MappingService {
     public List<TableMappingRes> saveTableMappings(Long projectId, Long profileId,
                                                    TableMappingsReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         List<TableMappingReq> submitted = req.getMappings();
 
@@ -159,6 +163,7 @@ public class MappingService {
     @Transactional
     public Boolean deleteTableMapping(Long projectId, Long profileId, Long tableMappingId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping mapping = requireTableMapping(profile.getId(), tableMappingId);
 
@@ -178,6 +183,7 @@ public class MappingService {
      */
     public List<TableMappingSuggestionRes> suggestTableMappings(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
 
         List<SchemaTableRes> sources = connectionService.listTables(
@@ -216,6 +222,7 @@ public class MappingService {
     public List<ColumnMappingRes> listColumnMappings(Long projectId, Long profileId,
                                                      Long tableMappingId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         requireTableMapping(profile.getId(), tableMappingId);
         return withRules(profile.getId(), columnMappingRepository.findByTableMapping(tableMappingId));
@@ -226,6 +233,7 @@ public class MappingService {
     public List<ColumnMappingRes> saveColumnMappings(Long projectId, Long profileId, Long tableMappingId,
                                                      ColumnMappingsReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping tableMapping = requireTableMapping(profile.getId(), tableMappingId);
         List<ColumnMappingReq> submitted = req.getMappings();
@@ -314,6 +322,7 @@ public class MappingService {
     public List<ColumnMappingSuggestionRes> suggestColumnMappings(Long projectId, Long profileId,
                                                                   Long tableMappingId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
         ProfileTableMapping tableMapping = requireTableMapping(profile.getId(), tableMappingId);
 

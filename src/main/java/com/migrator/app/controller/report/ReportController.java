@@ -50,7 +50,7 @@ public class ReportController extends BaseController {
 
     /** §18 "Migration Summary" — what the run did, table by table. */
     @GetMapping(ApiConstants.Report.SUMMARY)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId,
                                                    @PathVariable Long runId) {
         return ResponseEntity.ok(successResponse(
@@ -60,7 +60,7 @@ public class ReportController extends BaseController {
 
     /** §18 "Failure Report" — grouped by category, because that is what somebody acts on. */
     @GetMapping(ApiConstants.Report.FAILURES)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> failures(@PathVariable Long projectId,
                                                     @PathVariable Long runId) {
         return ResponseEntity.ok(successResponse(
@@ -70,7 +70,7 @@ public class ReportController extends BaseController {
 
     /** §18 "Performance Report" — where the time went, table by table. */
     @GetMapping(ApiConstants.Report.PERFORMANCE)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> performance(@PathVariable Long projectId,
                                                        @PathVariable Long runId) {
         return ResponseEntity.ok(successResponse(
@@ -80,7 +80,7 @@ public class ReportController extends BaseController {
 
     /** §18 "Retry Report" — what was corrected and retried afterwards, and by whom. */
     @GetMapping(ApiConstants.Report.RETRIES)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> retries(@PathVariable Long projectId,
                                                    @PathVariable Long runId) {
         return ResponseEntity.ok(successResponse(
@@ -95,7 +95,7 @@ public class ReportController extends BaseController {
      * margin on a large migration, because it really does count.</p>
      */
     @GetMapping(ApiConstants.Report.RECONCILIATION)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> reconciliation(@PathVariable Long projectId,
                                                           @PathVariable Long runId) {
         return ResponseEntity.ok(successResponse(
@@ -115,7 +115,7 @@ public class ReportController extends BaseController {
      * nobody re-downloads and sweeping up the ones nobody did.</p>
      */
     @GetMapping(ApiConstants.Report.EXPORT)
-    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
     public ResponseEntity<Resource> export(@PathVariable Long projectId,
                                            @PathVariable Long runId,
                                            @RequestParam String type) {

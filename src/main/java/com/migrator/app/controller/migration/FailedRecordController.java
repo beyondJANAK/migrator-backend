@@ -49,7 +49,7 @@ public class FailedRecordController extends BaseController {
     private final FailedRecordRetryService retryService;
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> list(@PathVariable Long projectId,
                                                 @PathVariable Long runId,
                                                 @Valid @RequestBody GlobalApiReq<FailedRecordFilterReq> request) {
@@ -61,7 +61,7 @@ public class FailedRecordController extends BaseController {
 
     /** How much is left and how it splits - read apart from the list, which shows ten rows of it. */
     @GetMapping(ApiConstants.FailedRecord.SUMMARY)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId,
                                                    @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -72,7 +72,7 @@ public class FailedRecordController extends BaseController {
 
     /** One record with its payloads and its whole history. */
     @GetMapping(ApiConstants.FailedRecord.RECORD)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> get(@PathVariable Long projectId,
                                                @PathVariable Long runId,
                                                @PathVariable Long recordId) {
@@ -84,7 +84,7 @@ public class FailedRecordController extends BaseController {
 
     /** §16 - edits the source payload this platform holds. The source database is never written to. */
     @PostMapping(ApiConstants.FailedRecord.CORRECT)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> correct(@PathVariable Long projectId,
                                                    @PathVariable Long runId,
                                                    @PathVariable Long recordId,
@@ -102,7 +102,7 @@ public class FailedRecordController extends BaseController {
      * Everything else on this screen rearranges a queue.</p>
      */
     @PostMapping(ApiConstants.FailedRecord.RETRY)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.CREATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> retry(@PathVariable Long projectId,
                                                  @PathVariable Long runId,
                                                  @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
@@ -114,7 +114,7 @@ public class FailedRecordController extends BaseController {
 
     /** §16 "Skip" - abandoned deliberately, with a reason, and kept. */
     @PostMapping(ApiConstants.FailedRecord.DISCARD)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> discard(@PathVariable Long projectId,
                                                    @PathVariable Long runId,
                                                    @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
@@ -125,7 +125,7 @@ public class FailedRecordController extends BaseController {
     }
 
     @PostMapping(ApiConstants.FailedRecord.REOPEN)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> reopen(@PathVariable Long projectId,
                                                   @PathVariable Long runId,
                                                   @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
@@ -148,7 +148,7 @@ public class FailedRecordController extends BaseController {
      * download in the ordinary way, and so the filters are in the URL somebody can share.</p>
      */
     @GetMapping(ApiConstants.FailedRecord.EXPORT)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
     public ResponseEntity<Resource> export(@PathVariable Long projectId,
                                            @PathVariable Long runId,
                                            @RequestParam(required = false) String status,
@@ -184,7 +184,7 @@ public class FailedRecordController extends BaseController {
      */
     @PostMapping(value = ApiConstants.FailedRecord.IMPORT,
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> importCorrections(@PathVariable Long projectId,
                                                              @PathVariable Long runId,
                                                              @RequestPart("file") MultipartFile file) {

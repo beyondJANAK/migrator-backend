@@ -65,7 +65,7 @@ public class RoleController extends BaseController {
      * Roles screen out with it.
      */
     @GetMapping(ApiConstants.Role.MODULES)
-    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW, orProjectAdmin = true)
+    @RequiresPermission(module = ModuleCode.ROLES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listModules() {
         return ResponseEntity.ok(
                 successResponse(

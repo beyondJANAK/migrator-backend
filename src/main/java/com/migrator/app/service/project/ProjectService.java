@@ -35,6 +35,7 @@ import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.account.PermissionService;
+import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,7 @@ import java.util.Map;
 public class ProjectService {
 
     private final ProjectRepository projectRepository;
+    private final ProjectAccess projectAccess;
     private final ProjectMapper projectMapper;
     private final ProjectMemberRepository projectMemberRepository;
     private final EnvironmentRepository environmentRepository;
@@ -93,8 +95,10 @@ public class ProjectService {
     public PaginatedRes<ProjectRes> listProjects(ProjectFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         assertKnownStatus(req.getStatus());
+        Long userId = authenticatedUser.getId();
         return PaginatedResHandler.getPaginatedData(
-                projectMapper.getProjects(req.getSearchValue(), req.getStatus(), req.getPagination()));
+                projectMapper.getProjects(req.getSearchValue(), req.getStatus(), userId,
+                        projectAccess.isSystemAdmin(userId), req.getPagination()));
     }
 
     public ProjectRes getProjectById(Long id) {
@@ -216,11 +220,14 @@ public class ProjectService {
     }
 
     /**
-     * Projects one user may open, for the init payload. Administering the set of projects
-     * ({@code PROJECTS:VIEW}) means every live project; otherwise only the ones they are on.
+     * Projects one user may open.
+     *
+     * <p>The system administrator gets every live project; anybody else gets the ones they created
+     * or were assigned to. The flag is what the query branches on - it does not filter by user at
+     * all when it is true, so an administrator's list costs no membership lookup.</p>
      */
     public List<DropdownRes> listAccessibleProjects(Long userId) {
-        return projectMapper.getAccessibleProjects(userId, permissionService.administersProjects(userId));
+        return projectMapper.getAccessibleProjects(userId, projectAccess.isSystemAdmin(userId));
     }
 
     public PaginatedRes<ProjectPickRes> pickProjects(SearchFilter req) {
@@ -228,7 +235,7 @@ public class ProjectService {
         Long userId = authenticatedUser.getId();
         return PaginatedResHandler.getPaginatedData(projectMapper.pickProjects(
                 userId,
-                permissionService.administersProjects(userId),
+                projectAccess.isSystemAdmin(userId),
                 req.getSearchValue() == null ? "" : req.getSearchValue().trim(),
                 req.getPagination()));
     }

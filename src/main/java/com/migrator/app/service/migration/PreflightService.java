@@ -29,6 +29,7 @@ import com.migrator.app.service.connection.DynamicDataSourceService;
 import com.migrator.app.service.profile.MappingService;
 import com.migrator.app.service.profile.ProfileService;
 import com.migrator.app.service.profile.TypeCompatibility;
+import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -60,6 +61,7 @@ import java.util.Set;
 public class PreflightService {
 
     private final ProfileService profileService;
+    private final ProjectAccess projectAccess;
     private final MappingService mappingService;
     private final DbConnectionRepository connectionRepository;
     private final EnvironmentRepository environmentRepository;
@@ -92,6 +94,7 @@ public class PreflightService {
 
     public PreflightRes check(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        projectAccess.assertCanAccess(projectId);
         return resolve(projectId, profileId).preflight();
     }
 
@@ -103,6 +106,7 @@ public class PreflightService {
      * ask again is the difference between one pass over the catalogues and two.</p>
      */
     public Resolved resolve(Long projectId, Long profileId) {
+        projectAccess.assertCanAccess(projectId);
         return resolve(projectId, profileId, true);
     }
 
@@ -115,6 +119,11 @@ public class PreflightService {
      * denying when touched off a request.</p>
      */
     public Resolved resolveForEngine(Long projectId, Long profileId) {
+        // No project-access assertion here, and that is the whole point of this method existing.
+        // It runs on the migration executor, where there is no request and no current user —
+        // ProjectAccess reads the request-scoped AuthenticatedUser, so asking here would throw
+        // rather than deny, and every run would die on startup. Access was settled when the run was
+        // started, on a request thread, by MigrationRunService.startRun.
         return resolve(projectId, profileId, false);
     }
 

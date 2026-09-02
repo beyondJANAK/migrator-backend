@@ -68,25 +68,7 @@ public class InitService {
                         .systemRoles(roleIds.isEmpty() ? List.of() : roleRepository.findNamesByIds(roleIds))
                         .build())
                 .modules(buildModules(permissionService.resolveGrants(userId)))
-                .projects(buildProjects(userId))
                 .build();
-    }
-
-    /**
-     * The projects the user may open, each with the environments their membership reaches. An
-     * administrator sees every live project, so this is the one place the list can be long - it is
-     * still two strings and a handful of ids per project.
-     */
-    private List<ProjectInitRes> buildProjects(Long userId) {
-        List<ProjectInitRes> result = new ArrayList<>();
-        for (DropdownRes project : projectService.listAccessibleProjects(userId)) {
-            result.add(ProjectInitRes.builder()
-                    .id(project.getId())
-                    .name(project.getName())
-                    .environments(environmentService.listAccessibleOptions(project.getId(), userId))
-                    .build());
-        }
-        return result;
     }
 
     /**

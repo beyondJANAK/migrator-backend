@@ -18,13 +18,16 @@ import java.lang.annotation.Target;
  * @RequiresSavePermission(module = ModuleCode.PROJECTS)
  * public ... saveProject(@Valid @RequestBody GlobalApiReq<ProjectReq> request) { ... }
  *
- * @RequiresSavePermission(module = ModuleCode.CONNECTIONS, project = "#projectId")
+ * @RequiresSavePermission(module = ModuleCode.CONNECTIONS)
  * public ... saveConnection(@PathVariable Long projectId, @Valid @RequestBody ... request) { ... }
  * }</pre>
  *
  * <p>It expands to the two-branch expression these endpoints used to spell out. The default
  * {@link #id()} assumes the house naming - a parameter called {@code request} wrapping a body with
  * an {@code id} - and can be pointed elsewhere when an endpoint differs.</p>
+ *
+ * <p>Like {@link RequiresPermission}, it asks only about the module. Whether the caller may reach
+ * the project in the URL is {@link ProjectAccessInterceptor}'s job.</p>
  *
  * <p>The expression below is a template, not a finished expression, so an IDE that parses it as
  * SpEL reports the unquoted placeholders as unresolvable variables - hence the suppression. They
@@ -35,19 +38,14 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @SuppressWarnings("SpringElInspection")
 @PreAuthorize(
-        "({id} == null and hasPermission({project}, '{module}', 'CREATE'))"
-        + " or ({id} != null and hasPermission({project}, '{module}', 'UPDATE'))"
+        "({id} == null and hasPermission('{module}', 'CREATE'))"
+        + " or ({id} != null and hasPermission('{module}', 'UPDATE'))"
 )
 public @interface RequiresSavePermission {
 
     /** The screen being saved. */
     ModuleCode module();
 
-    /**
-     * SpEL for the project a PROJECT-scope grant is resolved in, normally {@code "#projectId"}.
-     * The default, the literal {@code null}, means SYSTEM scope.
-     */
-    String project() default "null";
 
     /** SpEL for the id that decides insert from update. */
     String id() default "#request.data.id";

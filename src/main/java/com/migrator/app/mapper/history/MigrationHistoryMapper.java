@@ -19,7 +19,7 @@ import java.util.List;
  * endpoint's {@code @RequiresPermission} settles the first half. The second half cannot be an
  * annotation, because this list spans projects and there is no single {@code projectId} to check -
  * so it is a predicate on every query below, exactly as {@code ProjectMapper.pickProjects} does it.
- * {@code seesAllProjects} is the administrator bypass, resolved by {@code PermissionService} rather
+ * {@code isAdmin} is the administrator bypass, resolved by {@code PermissionService} rather
  * than guessed at here.</p>
  *
  * <p>Getting this wrong in the other direction is the real risk: a history list that leaked rows
@@ -86,7 +86,12 @@ public interface MigrationHistoryMapper {
             left join users a on a.id = r.approved_by
             where r.is_active = true
               and p.is_active = true
-              and (#{seesAllProjects} = true
+              -- The system administrator sees every project's runs; anybody else sees the runs of
+              -- projects they created or were assigned to. Same rule as the project list, because
+              -- it is the same question about the same projects.
+              and (#{isAdmin} = true
+                   or exists (select 1 from projects owned
+                               where owned.id = r.project_id and owned.created_by = #{userId})
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = r.project_id
                                  and pm.is_active = true))
@@ -108,7 +113,7 @@ public interface MigrationHistoryMapper {
             order by r.id desc
             """)
     Page<MigrationHistoryRes> getHistory(@Param("userId") Long userId,
-                                         @Param("seesAllProjects") boolean seesAllProjects,
+                                         @Param("isAdmin") boolean isAdmin,
                                          @Param("projectId") Long projectId,
                                          @Param("profileId") Long profileId,
                                          @Param("status") String status,
@@ -175,7 +180,12 @@ public interface MigrationHistoryMapper {
             ) rt on true
             where r.is_active = true
               and p.is_active = true
-              and (#{seesAllProjects} = true
+              -- The system administrator sees every project's runs; anybody else sees the runs of
+              -- projects they created or were assigned to. Same rule as the project list, because
+              -- it is the same question about the same projects.
+              and (#{isAdmin} = true
+                   or exists (select 1 from projects owned
+                               where owned.id = r.project_id and owned.created_by = #{userId})
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = r.project_id
                                  and pm.is_active = true))
@@ -196,7 +206,7 @@ public interface MigrationHistoryMapper {
                    or r.destination_connection_name ilike '%' || #{searchValue} || '%')
             """)
     HistoryStatsRes getStats(@Param("userId") Long userId,
-                             @Param("seesAllProjects") boolean seesAllProjects,
+                             @Param("isAdmin") boolean isAdmin,
                              @Param("projectId") Long projectId,
                              @Param("profileId") Long profileId,
                              @Param("status") String status,
@@ -220,7 +230,12 @@ public interface MigrationHistoryMapper {
             join projects p on p.id = r.project_id
             where r.is_active = true
               and p.is_active = true
-              and (#{seesAllProjects} = true
+              -- The system administrator sees every project's runs; anybody else sees the runs of
+              -- projects they created or were assigned to. Same rule as the project list, because
+              -- it is the same question about the same projects.
+              and (#{isAdmin} = true
+                   or exists (select 1 from projects owned
+                               where owned.id = r.project_id and owned.created_by = #{userId})
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = r.project_id
                                  and pm.is_active = true))
@@ -228,7 +243,7 @@ public interface MigrationHistoryMapper {
             """)
     List<com.migrator.app.core.dto.res.DropdownRes> getProjectsWithHistory(
             @Param("userId") Long userId,
-            @Param("seesAllProjects") boolean seesAllProjects);
+            @Param("isAdmin") boolean isAdmin);
 
     /**
      * The profiles that actually appear in the caller's history, for the screen's profile filter.
@@ -253,7 +268,7 @@ public interface MigrationHistoryMapper {
                 join projects p on p.id = r.project_id
                 where r.is_active = true
                   and p.is_active = true
-                  and (#{seesAllProjects} = true
+                  and (#{isAdmin} = true
                        or exists (select 1 from project_members pm
                                    where pm.user_id = #{userId} and pm.project_id = r.project_id
                                      and pm.is_active = true))
@@ -265,6 +280,6 @@ public interface MigrationHistoryMapper {
             """)
     List<com.migrator.app.core.dto.res.DropdownRes> getProfilesWithHistory(
             @Param("userId") Long userId,
-            @Param("seesAllProjects") boolean seesAllProjects,
+            @Param("isAdmin") boolean isAdmin,
             @Param("projectId") Long projectId);
 }

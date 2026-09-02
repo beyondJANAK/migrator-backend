@@ -51,7 +51,7 @@ public class MigrationController extends BaseController {
 
     /** Can this profile run right now - connections, schema, types, ordering, identity. */
     @GetMapping(ApiConstants.Migration.PREFLIGHT)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> preflight(@PathVariable Long projectId,
                                                      @PathVariable Long profileId) {
         return ResponseEntity.ok(
@@ -68,7 +68,7 @@ public class MigrationController extends BaseController {
      * databases and reads thousands of rows is a GET a browser or proxy may retry.</p>
      */
     @PostMapping(ApiConstants.Migration.DRY_RUN)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> dryRun(@PathVariable Long projectId,
                                                   @PathVariable Long profileId,
                                                   @Valid @RequestBody GlobalApiReq<DryRunReq> request) {
@@ -89,7 +89,7 @@ public class MigrationController extends BaseController {
      * a failed run they have to go and read.</p>
      */
     @PostMapping(ApiConstants.Migration.START)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> startRun(@PathVariable Long projectId,
                                                     @PathVariable Long profileId,
                                                     @Valid @RequestBody GlobalApiReq<StartRunReq> request) {
@@ -100,7 +100,7 @@ public class MigrationController extends BaseController {
     }
 
     @PostMapping(ApiConstants.Migration.RUNS + GlobalApiConstants.Generic.PAGE)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listRuns(@PathVariable Long projectId,
                                                     @Valid @RequestBody GlobalApiReq<RunFilterReq> request) {
         return ResponseEntity.ok(
@@ -110,7 +110,7 @@ public class MigrationController extends BaseController {
     }
 
     @GetMapping(ApiConstants.Migration.RUN)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> getRun(@PathVariable Long projectId,
                                                   @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -124,7 +124,7 @@ public class MigrationController extends BaseController {
      * stop a runaway migration is not necessarily someone trusted to start one.
      */
     @PostMapping(ApiConstants.Migration.PAUSE)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> pauseRun(@PathVariable Long projectId,
                                                     @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -135,7 +135,7 @@ public class MigrationController extends BaseController {
 
     /** §15 "Resume" - continues from the checkpoint, so it starts writing again: CREATE. */
     @PostMapping(ApiConstants.Migration.RESUME)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> resumeRun(@PathVariable Long projectId,
                                                      @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -146,7 +146,7 @@ public class MigrationController extends BaseController {
 
     /** §15 "Cancel". Stops the run; it does not undo what has already been written. */
     @PostMapping(ApiConstants.Migration.CANCEL)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> cancelRun(@PathVariable Long projectId,
                                                      @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -160,7 +160,7 @@ public class MigrationController extends BaseController {
      * the run's failed records stop being retryable, which is why it is refused while any remain.
      */
     @PostMapping(ApiConstants.Migration.RELEASE_ID_MAP)
-    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.DELETE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.DELETE)
     public ResponseEntity<GlobalApiRes<?>> releaseIdentityMap(@PathVariable Long projectId,
                                                               @PathVariable Long runId) {
         return ResponseEntity.ok(
@@ -171,7 +171,7 @@ public class MigrationController extends BaseController {
 
     /** §26 - a few real rows through one table mapping, before and after. */
     @PostMapping(ApiConstants.Migration.PREVIEW)
-    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE, project = "#projectId")
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> preview(@PathVariable Long projectId,
                                                    @PathVariable Long profileId,
                                                    @PathVariable Long tableMappingId,
