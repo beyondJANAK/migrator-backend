@@ -170,6 +170,38 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String PROFILES = "/profiles";
     }
 
+    /**
+     * The dashboard (slice 13). One GET returning the whole screen: the four aggregates on it are
+     * always rendered together and have to describe the same instant.
+     */
+    public static class Dashboard {
+        public static final String DASHBOARD_URL = API_VERSION + "/dashboard";
+    }
+
+    /**
+     * Notifications (slice 14). Not gated on a module permission: a notification names exactly one
+     * recipient, so the only question is whether the caller is them - answered from the session.
+     */
+    public static class Notification {
+        public static final String NOTIFICATIONS_URL = API_VERSION + "/notifications";
+        /** The bell: unread count plus the most recent few, in one read. */
+        public static final String SUMMARY = "/summary";
+        public static final String READ = "/read";
+        public static final String READ_ALL = "/read-all";
+        public static final String DISMISS = "/{id}/dismiss";
+    }
+
+    /**
+     * The audit trail (slice 15). Reads only - {@code audit_logs} is immutable by database trigger,
+     * so there is no write endpoint to offer.
+     */
+    public static class Audit {
+        public static final String AUDIT_URL = API_VERSION + "/audit-logs";
+        public static final String DETAIL = "/{id}";
+        public static final String TABLES = "/tables";
+        public static final String ACTORS = "/actors";
+    }
+
     public static class Role {
         public static final String ROLES_URL = API_VERSION + "/roles";
         public static final String LIST = "/list";

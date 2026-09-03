@@ -9,6 +9,7 @@ import com.migrator.app.dto.req.account.AuthReq;
 import com.migrator.app.dto.req.account.RefreshTokenReq;
 import com.migrator.app.dto.res.account.AuthRes;
 import com.migrator.app.service.account.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -27,10 +28,11 @@ public class AuthController extends BaseController {
     private final AuthService authService;
 
     @PostMapping(ApiConstants.Auth.LOGIN)
-    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request) {
+    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request,
+                                                       HttpServletRequest httpRequest) {
         return ResponseEntity.ok(
                 successResponse(
-                        authService.login(request.getData()),
+                        authService.login(request.getData(), httpRequest),
                         Message.SUCCESS, "Authenticated"));
     }
 
@@ -39,13 +41,14 @@ public class AuthController extends BaseController {
      * token that is already expired can still be "logged out" without a 401.
      */
     @PostMapping(ApiConstants.Auth.LOGOUT)
-    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader) {
+    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader,
+                                                 HttpServletRequest httpRequest) {
         String token = authorizationHeader != null && authorizationHeader.startsWith("Bearer ")
                 ? authorizationHeader.substring(7)
                 : null;
         return ResponseEntity.ok(
                 successResponse(
-                        authService.logout(token),
+                        authService.logout(token, httpRequest),
                         Message.SUCCESS, "Logged out"));
     }
 

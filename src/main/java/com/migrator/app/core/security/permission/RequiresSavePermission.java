@@ -27,7 +27,7 @@ import java.lang.annotation.Target;
  * an {@code id} - and can be pointed elsewhere when an endpoint differs.</p>
  *
  * <p>Like {@link RequiresPermission}, it asks only about the module. Whether the caller may reach
- * the project in the URL is {@link ProjectAccessInterceptor}'s job.</p>
+ * the project in the URL is {@code ProjectAccess}'s job, asserted inside the service.</p>
  *
  * <p>The expression below is a template, not a finished expression, so an IDE that parses it as
  * SpEL reports the unquoted placeholders as unresolvable variables - hence the suppression. They

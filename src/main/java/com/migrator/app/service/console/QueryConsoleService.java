@@ -203,7 +203,7 @@ public class QueryConsoleService {
         for (ParsedStatement statement : statements) {
             StatementKind kind = statement.kind();
             // The module grant only. Reaching this project at all was settled before the request
-            // got here, by ProjectAccessInterceptor on the URL.
+            // got here, by ProjectAccess at the top of this service's entry points.
             if (!permissionService.hasPermission(userId, ModuleCode.SQL_CONSOLE.code(),
                     kind.getRequiredAction())) {
                 throw new AccessDeniedException(

@@ -34,9 +34,10 @@ import java.lang.annotation.Target;
  * which grew a {@code canInProject} that needed the whole project list in the login payload to
  * evaluate.</p>
  *
- * <p>Project reachability is now enforced by {@link ProjectAccessInterceptor}, on the URL, for every
- * route that carries a {@code projectId} — one place, applied automatically, impossible to forget
- * on a new endpoint.</p>
+ * <p>Project reachability is now {@code ProjectAccess}'s question, asserted by each project-scoped
+ * service method at the top of the method that does the work. Not an interceptor either: a check in
+ * a filter sits somewhere nobody reading the service would think to look, and cannot say anything
+ * specific about what was refused.</p>
  */
 @Documented
 @Target({ElementType.METHOD, ElementType.TYPE})

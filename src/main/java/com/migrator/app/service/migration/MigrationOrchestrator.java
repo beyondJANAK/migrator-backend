@@ -17,6 +17,7 @@ import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.repo.migration.MigrationRunTableRepository;
 import com.migrator.app.repo.profile.MigrationProfileRepository;
+import com.migrator.app.service.notification.MigrationNotifier;
 import com.migrator.app.service.migration.source.SourceReader;
 import com.migrator.app.service.migration.source.SourceReaders;
 import lombok.RequiredArgsConstructor;
@@ -83,6 +84,7 @@ public class MigrationOrchestrator {
     private final LookupResolver lookupResolver;
     private final IdentityMapService identityMapService;
     private final RunProgressPublisher progressPublisher;
+    private final MigrationNotifier notifier;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
 
@@ -138,6 +140,9 @@ public class MigrationOrchestrator {
         run.setTotalRows(runTables.stream().mapToLong(MigrationRunTable::getEstimatedRows).sum());
         runRepository.save(run);
         progressPublisher.publishNow(run, null);
+        // §21 "Migration Started". After the row is saved, so the notification can never describe a
+        // run that does not exist yet - and it is the run's own columns being quoted.
+        notifier.started(run);
 
         IdentityMapService.Session identityMap =
                 identityMapService.open(run.getId(), run.getResumedFromRunId());
@@ -538,6 +543,13 @@ public class MigrationOrchestrator {
         runRepository.updateStatus(run.getId(), run.getStatus().name(), run.getFinishedAt(),
                 run.getCurrentTable(), run.getErrorMessage());
         progressPublisher.publishNow(run, null);
+        // §21 "Migration Completed" / "Migration Failed". Here rather than in settle() and fail()
+        // separately, because this is the one line every terminal state already funnels through - a
+        // second call site is a second place for a future status to be forgotten. The notifier
+        // decides which of them is worth saying anything about; paused and cancelled are not.
+        if (run.getStatus().isTerminal()) {
+            notifier.finished(run);
+        }
     }
 
     // --- helpers -------------------------------------------------------------------------------------

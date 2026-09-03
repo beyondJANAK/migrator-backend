@@ -11,7 +11,10 @@ import com.migrator.app.dto.req.account.AuthReq;
 import com.migrator.app.dto.req.account.RefreshTokenReq;
 import com.migrator.app.dto.res.account.AuthRes;
 import com.migrator.app.entity.account.User;
+import com.migrator.app.enums.audit.AuditAction;
 import com.migrator.app.repo.account.UserRepository;
+import com.migrator.app.service.audit.AuditWriter;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import io.jsonwebtoken.Claims;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -38,15 +41,30 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final AuditWriter auditWriter;
     private final String className = this.getClass().getName();
 
-    public AuthRes login(AuthReq req) {
+    /**
+     * §23 records every outcome of this method, not just the good one.
+     *
+     * <p>The two refusals below are deliberately indistinguishable to the caller - "no such user"
+     * and "wrong password" are one message, or the login form becomes a way of finding out which
+     * usernames exist. The audit trail keeps them apart, because on this side of the wall the
+     * difference is the whole point: attempts against an account that does not exist are somebody
+     * guessing at names, and repeated failures against one that does are somebody guessing at a
+     * password.</p>
+     */
+    public AuthRes login(AuthReq req, HttpServletRequest request) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
-        User user = userRepository.findByUsername(req.getUsername())
-                .orElseThrow(() -> new UnauthorizedException(Message.INVALID_CREDENTIALS));
+        User user = userRepository.findByUsername(req.getUsername()).orElse(null);
+        if (user == null) {
+            auditWriter.signIn(AuditAction.LOGIN_FAILED, null, req.getUsername(), request);
+            throw new UnauthorizedException(Message.INVALID_CREDENTIALS);
+        }
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPasswordHash())) {
+            auditWriter.signIn(AuditAction.LOGIN_FAILED, user.getId(), req.getUsername(), request);
             throw new UnauthorizedException(Message.INVALID_CREDENTIALS);
         }
 
@@ -58,6 +76,8 @@ public class AuthService {
 
         String accessToken = jwtService.generateToken(user.getId(), user.getUsername(), claims);
         String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getUsername());
+
+        auditWriter.signIn(AuditAction.LOGIN, user.getId(), user.getUsername(), request);
 
         return AuthRes.builder()
                 .accessToken(accessToken)
@@ -71,12 +91,25 @@ public class AuthService {
      * Invalidates the caller's access token by blacklisting it in Redis for its remaining life.
      * Without this a "logged out" token stays valid until it expires on its own.
      */
-    public Boolean logout(String accessToken) {
+    public Boolean logout(String accessToken, HttpServletRequest request) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         if (accessToken != null && !accessToken.isBlank()) {
+            // Read before the token is blacklisted: afterwards it no longer identifies anybody, and
+            // the sign-out would be recorded against SYSTEM.
+            Long userId = signedInUserId(accessToken);
             jwtService.blacklistToken(accessToken);
+            auditWriter.signIn(AuditAction.LOGOUT, userId, null, request);
         }
         return true;
+    }
+
+    /** The id inside a token, or null if it will not parse - a sign-out is not worth failing over. */
+    private Long signedInUserId(String accessToken) {
+        try {
+            return jwtService.extractUserId(accessToken);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**

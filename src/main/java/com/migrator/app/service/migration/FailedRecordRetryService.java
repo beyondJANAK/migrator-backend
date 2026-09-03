@@ -19,6 +19,7 @@ import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.notification.MigrationNotifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,7 @@ public class FailedRecordRetryService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
+    private final MigrationNotifier notifier;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
     private final PreflightService preflightService;
@@ -138,11 +140,30 @@ public class FailedRecordRetryService {
                 if (!dependants.isEmpty()) {
                     Pass second = runPass(dependants, context);
                     requeued = second.resolved();
-                    return outcome(runId, first, second, dependants.size(), requeued);
+                    return notified(run, outcome(runId, first, second, dependants.size(), requeued));
                 }
             }
-            return outcome(runId, first, new Pass(0, 0), 0, requeued);
+            return notified(run, outcome(runId, first, new Pass(0, 0), 0, requeued));
         }
+    }
+
+    /**
+     * §21 "Retry Completed" - told to whoever asked for it, on the way out.
+     *
+     * <p>Here rather than in the controller because the outcome is assembled here and this is the
+     * only path that produces one. It returns its argument so the two exits above stay single
+     * expressions: a retry that notified is still just a retry that returned.</p>
+     *
+     * <p>Skipped when nothing was attempted. The early return above covers the "no records
+     * selected" case, so reaching this always means work happened - but the guard stays, because a
+     * notification saying a retry resolved nought of nought is the definition of noise.</p>
+     */
+    private RetryOutcomeRes notified(MigrationRun run, RetryOutcomeRes outcome) {
+        if (outcome.getAttempted() > 0) {
+            notifier.retryCompleted(projectAccess.userId(), run.getProjectId(), run.getId(),
+                    run.getProfileName(), outcome);
+        }
+        return outcome;
     }
 
     // --- one pass over a set of records -----------------------------------------------------------
