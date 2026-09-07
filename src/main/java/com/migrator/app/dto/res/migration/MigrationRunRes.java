@@ -57,6 +57,19 @@ public class MigrationRunRes {
 
     private LocalDateTime approvedAt;
 
+    /**
+     * When this run was undone, if it was (slice 16).
+     *
+     * <p>Beside the status rather than replacing it. The run still completed — that happened, and
+     * the screen is right to keep saying so; that it was later undone is a second fact with its own
+     * time and its own actor. It is also what stops the screen offering a rollback twice.</p>
+     */
+    private LocalDateTime rolledBackAt;
+
+    private String rolledBackByName;
+
+    private Long rolledBackRows;
+
     private String errorMessage;
 
     /** Who started it, resolved for display. */

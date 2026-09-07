@@ -384,6 +384,8 @@ public class MigrationRunService {
                 .destinationProduction(run.isDestinationProduction())
                 .approvedBy(run.getApprovedBy())
                 .approvedAt(run.getApprovedAt())
+                .rolledBackAt(run.getRolledBackAt())
+                .rolledBackRows(run.getRolledBackRows())
                 .errorMessage(run.getErrorMessage())
                 .build();
     }

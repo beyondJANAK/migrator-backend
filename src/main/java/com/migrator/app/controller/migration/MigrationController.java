@@ -15,6 +15,7 @@ import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.service.migration.DryRunService;
 import com.migrator.app.service.migration.MigrationRunService;
+import com.migrator.app.service.migration.RollbackService;
 import com.migrator.app.service.migration.PreflightService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MigrationController extends BaseController {
 
     private final PreflightService preflightService;
+    private final RollbackService rollbackService;
     private final DryRunService dryRunService;
     private final MigrationRunService runService;
 
@@ -180,5 +182,42 @@ public class MigrationController extends BaseController {
                 successResponse(
                         dryRunService.preview(projectId, profileId, tableMappingId, request.getData()),
                         Message.SUCCESS, "Preview ready"));
+    }
+
+    // --- slice 16, undoing a run ------------------------------------------------------------------
+
+    /**
+     * What a rollback would delete.
+     *
+     * <p>VIEW, not DELETE: it removes nothing. It is also deliberately safe to call on a run that
+     * cannot be rolled back — the reasons it names are the useful half of that answer, and a screen
+     * that could not ask would have to offer the button blind.</p>
+     */
+    @GetMapping(ApiConstants.Migration.ROLLBACK_PREVIEW)
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> rollbackPreview(@PathVariable Long projectId,
+                                                           @PathVariable Long runId) {
+        return ResponseEntity.ok(successResponse(
+                rollbackService.preview(projectId, runId), Message.SUCCESS, "Rollback preview"));
+    }
+
+    /**
+     * Deletes the rows this run inserted.
+     *
+     * <p>{@code MIGRATIONS:DELETE} — the same grant that releases an identity map, and the highest
+     * this module has. It is the right one: this is the only endpoint in the application that
+     * removes data from somebody else's database, and it should not be reachable by anybody who can
+     * merely start a migration.</p>
+     *
+     * <p>POST rather than DELETE. The HTTP verb would read well, but this is not deleting the run —
+     * the run row survives and records that it was undone, by whom and when. Naming the resource
+     * being deleted would be naming the wrong one.</p>
+     */
+    @PostMapping(ApiConstants.Migration.ROLLBACK)
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.DELETE)
+    public ResponseEntity<GlobalApiRes<?>> rollback(@PathVariable Long projectId,
+                                                    @PathVariable Long runId) {
+        return ResponseEntity.ok(successResponse(
+                rollbackService.rollback(projectId, runId), Message.SUCCESS, "Rollback finished"));
     }
 }

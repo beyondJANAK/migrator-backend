@@ -136,6 +136,27 @@ public class MigrationRun extends AuditActiveEntity {
     @Column(name = "approved_at")
     private LocalDateTime approvedAt;
 
+    // --- slice 16, rollback -----------------------------------------------------------------------
+
+    /**
+     * When this run was undone, if it was.
+     *
+     * <p>Three columns rather than a {@code ROLLED_BACK} status, because they are two different
+     * facts and collapsing them loses one. The run still completed - that happened, and History is
+     * right to keep saying so. That it was later undone is a second event with its own actor and its
+     * own time, and overwriting the status would erase whether the rollback followed a success or a
+     * failure, which is the first thing anybody asks.</p>
+     */
+    @Column(name = "rolled_back_at")
+    private LocalDateTime rolledBackAt;
+
+    @Column(name = "rolled_back_by")
+    private Long rolledBackBy;
+
+    /** How many rows were removed. Kept because the identity map it was counted from is gone after. */
+    @Column(name = "rolled_back_rows")
+    private Long rolledBackRows;
+
     /** Why the run stopped, when it stopped for a reason that was not a row. */
     @Column(name = "error_message", columnDefinition = "text")
     private String errorMessage;

@@ -96,6 +96,12 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String RESUME = "/runs/{runId}/resume";
         public static final String CANCEL = "/runs/{runId}/cancel";
         public static final String RELEASE_ID_MAP = "/runs/{runId}/release-identity-map";
+
+        // --- slice 16, undoing a run -------------------------------------------------------------
+        /** What a rollback would delete. A read; safe to call on a run that cannot be rolled back. */
+        public static final String ROLLBACK_PREVIEW = "/runs/{runId}/rollback/preview";
+        /** The delete itself. The only irreversible operation in the platform. */
+        public static final String ROLLBACK = "/runs/{runId}/rollback";
     }
 
     /**

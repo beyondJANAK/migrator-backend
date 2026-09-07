@@ -56,6 +56,15 @@ public class IdentityMapService {
     /** Distinguishes a null part from an empty-string part, which are different business keys. */
     private static final String NULL_PART = "\u0000";
 
+    /**
+     * Marks an identity-map row that exists only so a run can be undone (slice 16).
+     *
+     * <p>A NUL character, because it cannot occur in a logical entity name anybody typed - which is
+     * what guarantees a rollback row can never be returned by a business-key lookup and change what
+     * the engine believes it has already written.</p>
+     */
+    static final String ROLLBACK_ENTITY_PREFIX = "\u0000";
+
     private final MigrationIdMapRepository idMapRepository;
 
     /**
@@ -124,6 +133,39 @@ public class IdentityMapService {
             cache.put(logicalEntity + "|" + businessKeyHash, destinationKey);
         }
 
+        /**
+         * Records a written row that has no identity of its own (roadmap slice 16).
+         *
+         * <p>For mappings that declare no logical entity and no business key. Those are ordinary
+         * table-to-table migrations - most of them - and before this they wrote nothing here at
+         * all, which left rollback with no way to find the rows again. Now every inserted row is
+         * recorded, so a run is undoable whether or not somebody configured cross-table identity for
+         * an unrelated reason.</p>
+         *
+         * <p><b>Write-only.</b> The entity name is prefixed with a NUL, which cannot occur in a name
+         * anybody typed, so {@link #find} can never match one of these and the engine's idempotency
+         * path is untouched. The cache is not written either: these rows are never read back, and
+         * filling a bounded LRU with entries nobody will ask for would evict the parent keys it
+         * exists to hold.</p>
+         *
+         * <p>The cost is real and worth stating: a mapping that recorded nothing now records a row
+         * per inserted row. That is what {@code releaseIdentityMap} is for once a run is settled and
+         * no longer needs to be undoable.</p>
+         */
+        public void recordUntracked(String destinationTable, String destinationKey, String keyType) {
+            pending.add(MigrationIdMap.builder()
+                    .runId(runId)
+                    .logicalEntity(trim(ROLLBACK_ENTITY_PREFIX + destinationTable, 100))
+                    // Hashed rather than stored raw: the column is 64 characters and a destination
+                    // key can be 512. Nothing reads this back, so it only has to be a value.
+                    .businessKeyHash(sha256(destinationKey))
+                    .businessKeyText(trim(destinationKey, 1000))
+                    .destinationTable(destinationTable)
+                    .destinationKey(trim(destinationKey, 512))
+                    .destinationKeyType(keyType)
+                    .build());
+        }
+
         public boolean hasPending() {
             return !pending.isEmpty();
         }
@@ -177,7 +219,7 @@ public class IdentityMapService {
         return joined.toString();
     }
 
-    private String sha256(String value) {
+    private static String sha256(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));

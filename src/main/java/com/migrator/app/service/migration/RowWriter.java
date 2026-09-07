@@ -2,6 +2,7 @@ package com.migrator.app.service.migration;
 
 import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
+import com.migrator.app.enums.profile.WriteMode;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.enums.profile.ResolveVia;
 import lombok.RequiredArgsConstructor;
@@ -126,6 +127,18 @@ public class RowWriter {
                 identityMap.record(entity, businessKeyHash, businessKeyText,
                         mapping.getDestinationTable(), written.destinationKey(),
                         written.destinationKeyType());
+            } else if (written.destinationKey() != null && rollbackable(mapping)) {
+                // Roadmap slice 16. A mapping with no logical entity used to record nothing, which
+                // left the rows it wrote impossible to find again and made every ordinary
+                // table-to-table migration permanently un-undoable. This records the key so a run
+                // can be rolled back whether or not somebody configured cross-table identity for an
+                // unrelated reason.
+                //
+                // Insert-only modes only, and that restriction is the whole safety of it: UPDATE and
+                // UPSERT both return the key of a row that may have been there already, so recording
+                // one here would tell a rollback to delete a row this migration never created.
+                identityMap.recordUntracked(mapping.getDestinationTable(),
+                        written.destinationKey(), written.destinationKeyType());
             }
             return new Outcome(Kind.WRITTEN, values, written.destinationKey(), null, null, null);
         } catch (RowValueException e) {
@@ -196,6 +209,19 @@ public class RowWriter {
 
     private Outcome skipped(Map<String, Object> values) {
         return new Outcome(Kind.SKIPPED, values, null, null, null, null);
+    }
+
+    /**
+     * Whether a row written by this mapping can be safely deleted again (slice 16).
+     *
+     * <p>Only the insert-only modes. {@code UPDATE} matches a row that already existed, and
+     * {@code UPSERT}'s {@code on conflict do update} returns a key whether it inserted or matched -
+     * so for both of them a recorded key is not evidence that this run created the row, and a
+     * rollback acting on one would destroy data the migration never wrote.</p>
+     */
+    private boolean rollbackable(TableMappingRes mapping) {
+        WriteMode mode = mapping.getWriteMode();
+        return mode != null && !mode.requiresKeyColumns();
     }
 
     private ColumnMappingRes columnFor(List<ColumnMappingRes> columns, String destinationColumn) {

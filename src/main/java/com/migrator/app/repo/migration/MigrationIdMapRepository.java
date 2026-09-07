@@ -71,6 +71,69 @@ public interface MigrationIdMapRepository extends JpaRepository<MigrationIdMap, 
     """, nativeQuery = true)
     long countByRunAndEntity(Long runId, String logicalEntity);
 
+    // --- slice 16, rollback -----------------------------------------------------------------------
+    //
+    // All four take a list of run ids rather than one. A paused-and-resumed migration records its
+    // rows under each attempt's own run id, so undoing "the run" means undoing the chain - asking
+    // only about the last attempt would leave everything the earlier ones wrote.
+
+    /** How many rows this run chain wrote into one destination table. */
+    @Query(value = """
+            select count(*) from migration_id_map m
+            where m.run_id in (?1) and m.destination_table = ?2
+    """, nativeQuery = true)
+    long countByRunsAndTable(List<Long> runIds, String destinationTable);
+
+    /**
+     * A page of destination keys to delete, oldest first.
+     *
+     * <p>Paged rather than loaded whole: a run can write ten million rows, and a rollback that read
+     * every key into a list before deleting anything would need the heap to hold them all.</p>
+     */
+    @Query(value = """
+            select m.destination_key from migration_id_map m
+            where m.run_id in (?1) and m.destination_table = ?2
+            order by m.id
+            limit ?3
+    """, nativeQuery = true)
+    List<String> findKeysByRunsAndTable(List<Long> runIds, String destinationTable, int limit);
+
+    /** The type the key column was declared as, for the cast on the way back out. */
+    @Query(value = """
+            select m.destination_key_type from migration_id_map m
+            where m.run_id in (?1) and m.destination_table = ?2 and m.destination_key_type is not null
+            limit 1
+    """, nativeQuery = true)
+    Optional<String> findKeyTypeByRunsAndTable(List<Long> runIds, String destinationTable);
+
+    /**
+     * Forgets one batch of keys once their rows are gone from the destination.
+     *
+     * <p>By key, not by table. Deleting the whole table's map rows after the first batch would end
+     * the paging loop early - the next read would find nothing and the rest of the destination rows
+     * would silently survive a rollback that reported success.</p>
+     *
+     * <p>Doing it per batch is also what makes a rollback resumable at batch granularity: the
+     * destination delete and this one are on different databases and cannot share a transaction, so
+     * the destination is cleared first. A failure between the two leaves keys in the map whose rows
+     * are already gone, and a second attempt deletes nothing and clears them - which is the safe
+     * direction for the pair to fail in.</p>
+     */
+    @Modifying
+    @Query(value = """
+            delete from migration_id_map
+            where run_id in (?1) and destination_table = ?2 and destination_key in (?3)
+    """, nativeQuery = true)
+    int deleteByRunsAndTableAndKeys(List<Long> runIds, String destinationTable, List<String> keys);
+
+    /** Clears whatever is left for one table - the sweep after the paging loop has finished. */
+    @Modifying
+    @Query(value = """
+            delete from migration_id_map
+            where run_id in (?1) and destination_table = ?2
+    """, nativeQuery = true)
+    int deleteByRunsAndTable(List<Long> runIds, String destinationTable);
+
     @Modifying
     @Query(value = "delete from migration_id_map where run_id = ?1", nativeQuery = true)
     void deleteAllByRun(Long runId);
