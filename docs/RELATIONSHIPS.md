@@ -1,5 +1,8 @@
 # Cross-table relationships and identity
 
+> Current implementation: [IMPLEMENTATION_GUIDE.md](../../IMPLEMENTATION_GUIDE.md) supersedes earlier atomicity, recovery, key-strategy and deferred-execution claims in this document.
+
+
 How this platform migrates data whose shape changes on the way across: one source table
 becoming several, several becoming one, and many-to-many links that have to be rebuilt
 against keys that did not exist when the run started.

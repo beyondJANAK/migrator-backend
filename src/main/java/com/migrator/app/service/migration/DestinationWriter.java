@@ -74,6 +74,11 @@ public class DestinationWriter {
      * <p>On a hundred thousand rows the difference between formatting a string per row and reusing
      * a prepared one is not academic; it is most of the write time.</p>
      */
+    public void assertExecutionWritable(com.migrator.app.entity.migration.MigrationRun run, DbConnection destination) {
+        if (run.getRolledBackAt() != null || new DestinationLedger(dataSourceService.jdbcTemplate(destination)).rollbackStarted(run.getExecutionId()))
+            throw new com.migrator.app.core.exception.BadRequestException("Rollback has started; this run cannot resume or retry.");
+    }
+
     public Session open(DbConnection destination, TableMappingRes table,
                         List<String> destinationColumns,
                         List<SchemaColumnRes> destinationSchema) {
@@ -85,6 +90,45 @@ public class DestinationWriter {
     public static final class Session {
 
         private final JdbcTemplate jdbc;
+        private DestinationLedger ledger;
+        private String executionId;
+        private String sourceKey;
+        private final String schema;
+        public Session execution(String id) {
+            this.executionId = java.util.Objects.requireNonNull(id);
+            this.ledger = new DestinationLedger(jdbc);
+            ledger.initialize();
+            return this;
+        }
+        private final Map<String, java.sql.PreparedStatement> statements = new java.util.LinkedHashMap<>();
+        public <T> T batch(java.util.function.Supplier<T> work) {
+            try { return ledger.batch(work); }
+            finally {
+                for (var statement : statements.values()) try { statement.close(); } catch (java.sql.SQLException ignored) { }
+                statements.clear();
+            }
+        }
+        private List<Object> returning(String sql, Object[] arguments) {
+            return jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<List<Object>>) connection -> {
+                java.sql.PreparedStatement statement = statements.get(sql);
+                if (statement == null || statement.isClosed()) {
+                    if (statements.size() >= 64) {
+                        var first = statements.keySet().iterator().next();
+                        statements.remove(first).close();
+                    }
+                    statement = connection.prepareStatement(sql);
+                    statements.put(sql, statement);
+                }
+                statement.clearParameters();
+                for (int i=0; i<arguments.length; i++) org.springframework.jdbc.core.StatementCreatorUtils.setParameterValue(
+                    statement, i+1, org.springframework.jdbc.core.SqlTypeValue.TYPE_UNKNOWN, arguments[i]);
+                List<Object> keys = new ArrayList<>();
+                try (var result = statement.executeQuery()) { while (result.next()) keys.add(result.getObject(1)); }
+                return keys;
+            });
+        }
+        public void sourceKey(String key) { this.sourceKey = key; }
+
         private final TableMappingRes table;
         private final List<String> columns;
         private final String qualifiedTable;
@@ -97,6 +141,7 @@ public class DestinationWriter {
         private Session(JdbcTemplate jdbc, String defaultSchema, TableMappingRes table,
                         List<String> destinationColumns, List<SchemaColumnRes> destinationSchema) {
             this.jdbc = jdbc;
+            this.schema = table.getDestinationSchema() == null || table.getDestinationSchema().isBlank() ? defaultSchema : table.getDestinationSchema();
             this.table = table;
             this.columns = destinationColumns;
             this.qualifiedTable = qualify(defaultSchema, table.getDestinationSchema(),
@@ -130,6 +175,11 @@ public class DestinationWriter {
          *                           failure it was rather than only quoting the database
          */
         public Written write(Map<String, Object> values) {
+            if (ledger == null) throw new IllegalStateException("Destination execution journal is required.");
+            return ledger.write(executionId, table.getId(), sourceKey, schema, table.getDestinationTable(), keyColumn, () -> writeRow(values));
+        }
+
+        private Written writeRow(Map<String, Object> values) {
             try {
                 return switch (table.getWriteMode()) {
                     case INSERT, INSERT_WITH_IDS -> insert(values);
@@ -168,7 +218,7 @@ public class DestinationWriter {
                 jdbc.update(sql, arguments);
                 return new Written(true, false, null, null);
             }
-            Object key = jdbc.queryForObject(sql, Object.class, arguments);
+            Object key = returning(sql, arguments).getFirst();
             return new Written(true, false, key == null ? null : String.valueOf(key), keyColumnType);
         }
 
@@ -199,7 +249,7 @@ public class DestinationWriter {
                 int affected = jdbc.update(sql, arguments.toArray());
                 return matched(affected);
             }
-            List<Object> returned = jdbc.queryForList(sql, Object.class, arguments.toArray());
+            List<Object> returned = returning(sql, arguments.toArray());
             if (returned.isEmpty()) {
                 // §10 - UPDATE does not insert. A source row with no match in the destination is
                 // not an error; it is the mode doing what it says.
@@ -239,7 +289,7 @@ public class DestinationWriter {
             if (keyColumn == null) {
                 return matched(jdbc.update(sql, arguments));
             }
-            List<Object> returned = jdbc.queryForList(sql, Object.class, arguments);
+            List<Object> returned = returning(sql, arguments);
             if (returned.isEmpty()) {
                 return Written.skip();
             }
@@ -285,12 +335,12 @@ public class DestinationWriter {
          * migrated row. This resynchronises it once the table is done.
          */
         public void resetSequence() {
-            if (keyColumn == null || table.getWriteMode() != WriteMode.INSERT_WITH_IDS) {
+            if (keyColumn == null || !table.isResetSequence() || table.getWriteMode() != WriteMode.INSERT_WITH_IDS) {
                 return;
             }
             // pg_get_serial_sequence returns null for a key that is not backed by a sequence, and
             // setval on null is a no-op - so a natural key needs no special case here.
-            jdbc.update("""
+            jdbc.queryForList("""
                     select setval(
                         pg_get_serial_sequence(?, ?),
                         coalesce((select max(%s) from %s), 1),

@@ -1,5 +1,7 @@
 package com.migrator.app.enums.report;
 
+import lombok.Getter;
+
 /**
  * What reconciliation concluded about one table pairing (platform review §41).
  *
@@ -8,6 +10,7 @@ package com.migrator.app.enums.report;
  * count is worse than no reconciliation at all - it is the same output as a genuine match, on the
  * one screen whose entire purpose is to be believed.</p>
  */
+@Getter
 public enum ReconcileVerdict {
 
     /** The destination holds what the run says it wrote, and the checksum agrees where set. */
@@ -26,10 +29,6 @@ public enum ReconcileVerdict {
 
     ReconcileVerdict(String label) {
         this.label = label;
-    }
-
-    public String getLabel() {
-        return label;
     }
 
     public boolean isFailure() {

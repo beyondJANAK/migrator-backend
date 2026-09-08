@@ -13,6 +13,21 @@ import java.util.List;
 @Repository
 public interface MigrationRunRepository extends GenericRepo<MigrationRun, Long> {
 
+    @Transactional
+    @Modifying
+    @Query(value="update migration_runs set status='RUNNING', lock_version=lock_version+1 where id=?1 and status='PENDING' and (not destination_production or approved_by is not null)", nativeQuery=true)
+    int claim(Long runId);
+
+    @Transactional
+    @Modifying
+    @Query(value="update migration_runs set started_at=coalesce(started_at,?2),total_rows=?3 where id=?1",nativeQuery=true)
+    void recordStart(Long runId, LocalDateTime startedAt,long totalRows);
+
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    @Modifying
+    @Query(value="update migration_runs set status='PAUSED',error_message='Execution queue is full; resume to retry.' where id=?1 and status='PENDING'",nativeQuery=true)
+    void rejectedDispatch(Long runId);
+
     /**
      * Runs that still hold, or are waiting for, an execution slot.
      *
@@ -31,7 +46,7 @@ public interface MigrationRunRepository extends GenericRepo<MigrationRun, Long> 
     @Query(value = """
             select count(*) from migration_runs r
             where r.profile_id = ?1
-              and r.status in ('PENDING', 'RUNNING', 'PAUSING', 'CANCELLING')
+              and r.status in ('PENDING', 'RUNNING', 'PAUSING', 'CANCELLING', 'AWAITING_APPROVAL')
               and r.is_active = true
     """, nativeQuery = true)
     long countActiveByProfile(Long profileId);

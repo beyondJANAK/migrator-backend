@@ -52,9 +52,5 @@ public interface MigrationRunMapper {
               and (#{searchValue} = '' or r.profile_name ilike '%' || #{searchValue} || '%')
             order by r.id desc
             """)
-    Page<MigrationRunRes> getRuns(@Param("projectId") Long projectId,
-                                  @Param("status") String status,
-                                  @Param("profileId") Long profileId,
-                                  @Param("searchValue") String searchValue,
-                                  Page<MigrationRunRes> page);
+    Page<MigrationRunRes> getRuns(Long projectId, String status, Long profileId, String searchValue, Page<MigrationRunRes> page);
 }

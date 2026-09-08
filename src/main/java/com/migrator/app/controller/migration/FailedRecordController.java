@@ -50,9 +50,7 @@ public class FailedRecordController extends BaseController {
 
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> list(@PathVariable Long projectId,
-                                                @PathVariable Long runId,
-                                                @Valid @RequestBody GlobalApiReq<FailedRecordFilterReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> list(@PathVariable Long projectId, @PathVariable Long runId, @Valid @RequestBody GlobalApiReq<FailedRecordFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.list(projectId, runId, request.getData()),
@@ -62,8 +60,7 @@ public class FailedRecordController extends BaseController {
     /** How much is left and how it splits - read apart from the list, which shows ten rows of it. */
     @GetMapping(ApiConstants.FailedRecord.SUMMARY)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId,
-                                                   @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.summary(projectId, runId),
@@ -73,9 +70,7 @@ public class FailedRecordController extends BaseController {
     /** One record with its payloads and its whole history. */
     @GetMapping(ApiConstants.FailedRecord.RECORD)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> get(@PathVariable Long projectId,
-                                               @PathVariable Long runId,
-                                               @PathVariable Long recordId) {
+    public ResponseEntity<GlobalApiRes<?>> get(@PathVariable Long projectId, @PathVariable Long runId, @PathVariable Long recordId) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.get(projectId, runId, recordId),
@@ -85,10 +80,7 @@ public class FailedRecordController extends BaseController {
     /** §16 - edits the source payload this platform holds. The source database is never written to. */
     @PostMapping(ApiConstants.FailedRecord.CORRECT)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> correct(@PathVariable Long projectId,
-                                                   @PathVariable Long runId,
-                                                   @PathVariable Long recordId,
-                                                   @Valid @RequestBody GlobalApiReq<CorrectRecordReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> correct(@PathVariable Long projectId, @PathVariable Long runId, @PathVariable Long recordId, @Valid @RequestBody GlobalApiReq<CorrectRecordReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.correct(projectId, runId, recordId, request.getData()),
@@ -103,9 +95,7 @@ public class FailedRecordController extends BaseController {
      */
     @PostMapping(ApiConstants.FailedRecord.RETRY)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.CREATE)
-    public ResponseEntity<GlobalApiRes<?>> retry(@PathVariable Long projectId,
-                                                 @PathVariable Long runId,
-                                                 @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> retry(@PathVariable Long projectId, @PathVariable Long runId, @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         retryService.retry(projectId, runId, request.getData().getRecordIds()),
@@ -115,9 +105,7 @@ public class FailedRecordController extends BaseController {
     /** §16 "Skip" - abandoned deliberately, with a reason, and kept. */
     @PostMapping(ApiConstants.FailedRecord.DISCARD)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> discard(@PathVariable Long projectId,
-                                                   @PathVariable Long runId,
-                                                   @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> discard(@PathVariable Long projectId, @PathVariable Long runId, @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.discard(projectId, runId, request.getData()),
@@ -126,9 +114,7 @@ public class FailedRecordController extends BaseController {
 
     @PostMapping(ApiConstants.FailedRecord.REOPEN)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> reopen(@PathVariable Long projectId,
-                                                  @PathVariable Long runId,
-                                                  @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> reopen(@PathVariable Long projectId, @PathVariable Long runId, @Valid @RequestBody GlobalApiReq<RecordSelectionReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.reopen(projectId, runId, request.getData()),
@@ -149,17 +135,11 @@ public class FailedRecordController extends BaseController {
      */
     @GetMapping(ApiConstants.FailedRecord.EXPORT)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.VIEW)
-    public ResponseEntity<Resource> export(@PathVariable Long projectId,
-                                           @PathVariable Long runId,
-                                           @RequestParam(required = false) String status,
-                                           @RequestParam(required = false) String failureKind,
-                                           @RequestParam(required = false) String errorCategory,
-                                           @RequestParam(required = false) String destinationTable) {
+    public ResponseEntity<Resource> export(@PathVariable Long projectId, @PathVariable Long runId, @RequestParam(required = false) String status, @RequestParam(required = false) String failureKind, @RequestParam(required = false) String errorCategory, @RequestParam(required = false) String destinationTable) {
         FailedRecordFilterReq filter = new FailedRecordFilterReq();
         filter.setStatus(enumOrNull(com.migrator.app.enums.migration.FailedRecordStatus.class, status));
         filter.setFailureKind(enumOrNull(com.migrator.app.enums.migration.FailureKind.class, failureKind));
-        filter.setErrorCategory(
-                enumOrNull(com.migrator.app.enums.migration.MigrationErrorCategory.class, errorCategory));
+        filter.setErrorCategory(enumOrNull(com.migrator.app.enums.migration.MigrationErrorCategory.class, errorCategory));
         filter.setDestinationTable(destinationTable);
 
         byte[] workbook = failedRecordService.export(projectId, runId, filter);
@@ -182,12 +162,9 @@ public class FailedRecordController extends BaseController {
      * <p>UPDATE rather than CREATE: it corrects records that already exist and writes nothing to any
      * destination. Retrying them afterwards is the separate, deliberate act that does.</p>
      */
-    @PostMapping(value = ApiConstants.FailedRecord.IMPORT,
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = ApiConstants.FailedRecord.IMPORT, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiresPermission(module = ModuleCode.FAILED_RECORDS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> importCorrections(@PathVariable Long projectId,
-                                                             @PathVariable Long runId,
-                                                             @RequestPart("file") MultipartFile file) {
+    public ResponseEntity<GlobalApiRes<?>> importCorrections(@PathVariable Long projectId, @PathVariable Long runId, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(
                 successResponse(
                         failedRecordService.importCorrections(projectId, runId, file),

@@ -43,6 +43,9 @@ public class User extends AuditActiveEntity {
     @Column(name = "email", unique = true, nullable = false, length = 150)
     private String email;
 
+    @Column(name = "session_version", nullable = false, columnDefinition = "bigint default 0")
+    private long sessionVersion;
+
     @JsonIgnore
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;

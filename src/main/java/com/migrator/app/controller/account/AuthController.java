@@ -28,8 +28,7 @@ public class AuthController extends BaseController {
     private final AuthService authService;
 
     @PostMapping(ApiConstants.Auth.LOGIN)
-    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request,
-                                                       HttpServletRequest httpRequest) {
+    public ResponseEntity<GlobalApiRes<AuthRes>> login(@Valid @RequestBody GlobalApiReq<AuthReq> request, HttpServletRequest httpRequest) {
         return ResponseEntity.ok(
                 successResponse(
                         authService.login(request.getData(), httpRequest),
@@ -41,8 +40,7 @@ public class AuthController extends BaseController {
      * token that is already expired can still be "logged out" without a 401.
      */
     @PostMapping(ApiConstants.Auth.LOGOUT)
-    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader,
-                                                 HttpServletRequest httpRequest) {
+    public ResponseEntity<GlobalApiRes<?>> logout(@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorizationHeader, HttpServletRequest httpRequest) {
         String token = authorizationHeader != null && authorizationHeader.startsWith("Bearer ")
                 ? authorizationHeader.substring(7)
                 : null;

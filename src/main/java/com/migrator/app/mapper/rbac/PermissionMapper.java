@@ -28,5 +28,5 @@ public interface PermissionMapper {
             where rp.is_active = true
               and rp.role_id = any(string_to_array(#{roleIds}, ',')::bigint[])
             """)
-    List<PermissionGrant> findGrants(@Param("roleIds") String roleIds);
+    List<PermissionGrant> findGrants(String roleIds);
 }

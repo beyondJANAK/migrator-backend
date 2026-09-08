@@ -93,6 +93,7 @@ public class FailedRecordService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
+    private final com.migrator.app.service.access.RunAccess runAccess;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
     private final MigrationFailedRecordMapper failedRecordMapper;
@@ -581,6 +582,7 @@ public class FailedRecordService {
      * database, and a failed record carries the row itself.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        runAccess.require(projectId, runId);
         projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");
         if (!run.getProjectId().equals(projectId)) {

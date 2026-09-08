@@ -73,9 +73,11 @@ public class AuthService {
         // Authorization resolves per request through PermissionService (Redis-cached).
         Map<String, Object> claims = new HashMap<>();
         claims.put("email", user.getEmail());
+        claims.put("sv", user.getSessionVersion());
+        claims.put("sid", java.util.UUID.randomUUID().toString());
 
         String accessToken = jwtService.generateToken(user.getId(), user.getUsername(), claims);
-        String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getUsername());
+        String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getUsername(), claims);
 
         auditWriter.signIn(AuditAction.LOGIN, user.getId(), user.getUsername(), request);
 
@@ -97,7 +99,7 @@ public class AuthService {
             // Read before the token is blacklisted: afterwards it no longer identifies anybody, and
             // the sign-out would be recorded against SYSTEM.
             Long userId = signedInUserId(accessToken);
-            jwtService.blacklistToken(accessToken);
+            jwtService.revokeSession(accessToken);
             auditWriter.signIn(AuditAction.LOGOUT, userId, null, request);
         }
         return true;
@@ -123,34 +125,17 @@ public class AuthService {
             throw new UnauthorizedException("This session has already ended. Please log in again.");
         }
 
-        Long userId;
-        String username;
-        try {
-            Claims refreshClaims = jwtService.validateRefreshToken(req.getRefreshToken());
-            // Read the jti, falling back to the userId claim so tokens issued before the jti was
-            // added to refresh tokens still resolve.
-            userId = refreshClaims.getId() != null
-                    ? Long.parseLong(refreshClaims.getId())
-                    : refreshClaims.get("userId", Number.class).longValue();
-            username = refreshClaims.getSubject();
-        } catch (Exception e) {
-            throw new UnauthorizedException("Your session has expired. Please log in again.");
-        }
-
-        // Re-read the user so a deactivated or deleted account cannot refresh its way back in.
+        Claims refreshClaims = jwtService.consumeRefreshToken(req.getRefreshToken());
+        Long userId = refreshClaims.get("userId", Number.class).longValue();
         User user = EntityLookupUtil.findByIdOrThrow(userRepository, userId, "User");
-        if (!user.getUsername().equals(username)) {
-            throw new UnauthorizedException("Your session is no longer valid. Please log in again.");
-        }
-
-        jwtService.blacklistToken(req.getRefreshToken());
-
         Map<String, Object> claims = new HashMap<>();
         claims.put("email", user.getEmail());
+        claims.put("sv", refreshClaims.get("sv", Number.class).longValue());
+        claims.put("sid", refreshClaims.get("sid", String.class));
 
         return AuthRes.builder()
                 .accessToken(jwtService.generateToken(user.getId(), user.getUsername(), claims))
-                .refreshToken(jwtService.generateRefreshToken(user.getId(), user.getUsername()))
+                .refreshToken(jwtService.generateRefreshToken(user.getId(), user.getUsername(), claims))
                 .userId(user.getId())
                 .username(user.getUsername())
                 .build();

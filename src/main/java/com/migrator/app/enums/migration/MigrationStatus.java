@@ -14,6 +14,7 @@ public enum MigrationStatus {
 
     /** Accepted, waiting for an execution slot. The executor's queue is what it is waiting in. */
     PENDING("Queued", false),
+    AWAITING_APPROVAL("Awaiting approval", false),
 
     RUNNING("Running", false),
 
@@ -64,7 +65,7 @@ public enum MigrationStatus {
     }
 
     public boolean canResume() {
-        return this == PAUSED;
+        return this == PAUSED || this == FAILED;
     }
 
     /** Cancelling a paused run is legitimate - it is how a run is abandoned rather than resumed. */

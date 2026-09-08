@@ -87,6 +87,7 @@ public class MigrationOrchestrator {
     private final MigrationNotifier notifier;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
+    private final ExecutionPlanService executionPlans;
 
     /**
      * Executes one run, start to finish.
@@ -97,6 +98,7 @@ public class MigrationOrchestrator {
      */
     @Async("migrationExecutor")
     public void execute(Long runId) {
+        if (runRepository.claim(runId) != 1) return;
         MigrationRun run = runRepository.findById(runId).orElse(null);
         if (run == null) {
             log.warn("Run {} disappeared before it started", runId);
@@ -130,15 +132,19 @@ public class MigrationOrchestrator {
             return;
         }
 
+        executionPlans.assertMatches(run, resolved);
+        writer.assertExecutionWritable(run, resolved.destination());
+        if (!resolved.destination().isEnabled() || !resolved.destination().getAccessMode().allowsWrites())
+            throw new IllegalStateException("Destination is not enabled and writable.");
         MigrationProfile profile = resolved.profile();
         List<TableMappingRes> ordered = inRunOrder(resolved);
 
         run.setStatus(MigrationStatus.RUNNING);
         run.setStartedAt(run.getStartedAt() == null ? LocalDateTime.now() : run.getStartedAt());
-        run.setMappingSnapshot(snapshot(resolved, ordered));
+        // The execution plan is immutable and was persisted before dispatch.
         List<MigrationRunTable> runTables = prepareTables(run, resolved, ordered);
         run.setTotalRows(runTables.stream().mapToLong(MigrationRunTable::getEstimatedRows).sum());
-        runRepository.save(run);
+        runRepository.recordStart(run.getId(), run.getStartedAt(), run.getTotalRows());
         progressPublisher.publishNow(run, null);
         // §21 "Migration Started". After the row is saved, so the notification can never describe a
         // run that does not exist yet - and it is the run's own columns being quoted.
@@ -218,7 +224,7 @@ public class MigrationOrchestrator {
                 : reader.keyColumnFor(resolved.source(), mapping, sourceSchema);
         DestinationWriter.Session write = writer.open(resolved.destination(), mapping,
                 firstPass.stream().map(ColumnMappingRes::getDestinationColumn).toList(),
-                destinationSchema);
+                destinationSchema).execution(run.getExecutionId());
 
         runTable.setStatus(RunTableStatus.RUNNING);
         runTable.setKeyColumn(keyColumn);
@@ -244,7 +250,7 @@ public class MigrationOrchestrator {
                         write, identityMap, lookups, keyColumn);
                 afterKey = batch.lastKey();
 
-                applyCounts(run, runTable, outcome, afterKey);
+                // Application checkpoint and ledger were committed together in writeBatch.
                 progressPublisher.publish(run, run.getCurrentTable());
 
                 // A table with no key column is read in one unpaginated statement, so one pass is
@@ -269,6 +275,7 @@ public class MigrationOrchestrator {
             runTable.setErrorMessage(rootMessage(e));
             runTable.setFinishedAt(LocalDateTime.now());
             runTableRepository.save(runTable);
+            throw e; // Do not reuse identity caches after an application transaction failed.
         }
     }
 
@@ -276,14 +283,7 @@ public class MigrationOrchestrator {
     private record BatchOutcome(long processed, long succeeded, long failed, long skipped) {
     }
 
-    /**
-     * Composes and writes one batch, in one transaction.
-     *
-     * <p>The transaction spans the destination writes <b>and</b> the identity-map rows for the same
-     * batch. That pairing is the point: if they could commit separately, a crash in between would
-     * leave rows in the destination the map has no record of, and the next attempt would write them
-     * again - which is exactly the duplication the map exists to prevent.</p>
-     */
+    /** Destination rows/journal commit first; application tracking and checkpoint commit together second. */
     private BatchOutcome writeBatch(MigrationRun run, MigrationRunTable runTable,
                                     TableMappingRes mapping, List<ColumnMappingRes> columns,
                                     SourceReader.Batch batch,
@@ -291,7 +291,7 @@ public class MigrationOrchestrator {
                                     IdentityMapService.Session identityMap,
                                     LookupResolver.Session lookups,
                                     String keyColumn) {
-        return transactionTemplate.execute(status -> {
+        return transactionTemplate.execute(status -> write.batch(() -> {
             long succeeded = 0;
             long failed = 0;
             long skipped = 0;
@@ -315,8 +315,10 @@ public class MigrationOrchestrator {
             if (!failures.isEmpty()) {
                 failedRecordRepository.saveAll(failures);
             }
-            return new BatchOutcome(batch.rows().size(), succeeded, failed, skipped);
-        });
+            BatchOutcome outcome = new BatchOutcome(batch.rows().size(), succeeded, failed, skipped);
+            saveCounts(run, runTable, outcome, batch.lastKey());
+            return outcome;
+        }));
     }
 
     private enum RowKind { SUCCEEDED, SKIPPED, FAILED }
@@ -341,6 +343,7 @@ public class MigrationOrchestrator {
                                DestinationWriter.Session write,
                                IdentityMapService.Session identityMap,
                                LookupResolver.Session lookups, String keyColumn) {
+        write.sourceKey(keyColumn == null ? null : String.valueOf(row.get(keyColumn)));
         RowWriter.Outcome outcome =
                 rowWriter.write(row, mapping, columns, write, identityMap, lookups);
         return switch (outcome.kind()) {
@@ -385,7 +388,7 @@ public class MigrationOrchestrator {
         String keyColumn = reader.keyColumnFor(resolved.source(), mapping, sourceSchema);
         DestinationWriter.Session write = writer.open(resolved.destination(), mapping,
                 deferred.stream().map(ColumnMappingRes::getDestinationColumn).toList(),
-                destinationSchema);
+                destinationSchema).execution(run.getExecutionId());
         LookupResolver.Session lookups = lookupResolver.open(resolved.destination());
 
         run.setCurrentTable(mapping.getDestinationTable() + " (second pass)");
@@ -468,20 +471,7 @@ public class MigrationOrchestrator {
         return runTableRepository.saveAll(created);
     }
 
-    /**
-     * Counts and checkpoint, committed together after every batch.
-     *
-     * <p>Its own transaction, separate from the batch's, so the checkpoint records what was actually
-     * committed. Driven through {@link TransactionTemplate} rather than {@code @Transactional}: this
-     * is called from {@code migrateTable} in this same class, and a Spring proxy only intercepts
-     * calls arriving from outside the bean - the annotation would have been silently inert, which is
-     * the worst kind of wrong for a durability guarantee.</p>
-     */
-    private void applyCounts(MigrationRun run, MigrationRunTable runTable, BatchOutcome outcome,
-                             String lastKey) {
-        transactionTemplate.executeWithoutResult(status -> saveCounts(run, runTable, outcome, lastKey));
-    }
-
+    /** Called inside the same application transaction as identity-map and failed-record persistence. */
     private void saveCounts(MigrationRun run, MigrationRunTable runTable, BatchOutcome outcome,
                             String lastKey) {
         // The run table row is written only by this thread, so saving it whole is safe.
@@ -611,38 +601,6 @@ public class MigrationOrchestrator {
                 .failureKind(outcome.errorCategory() == MigrationErrorCategory.RELATIONSHIP
                         ? FailureKind.DEPENDENCY : FailureKind.PRIMARY)
                 .build();
-    }
-
-    /**
-     * The resolved mapping as it was at start (platform review §33).
-     *
-     * <p>Stored whole rather than as a version number, because a run has to be explicable years
-     * later and reconstructing a mapping from a chain of edits is exactly the kind of thing that
-     * turns out to be impossible on the day it matters.</p>
-     */
-    private String snapshot(PreflightService.Resolved resolved, List<TableMappingRes> ordered) {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("profileId", resolved.profile().getId());
-        snapshot.put("profileVersion", resolved.profile().getVersion());
-        snapshot.put("keyStrategy", resolved.profile().getKeyStrategy());
-        snapshot.put("batchSize", resolved.profile().getBatchSize());
-        snapshot.put("tableOrder", resolved.tableOrder());
-        List<Map<String, Object>> tables = new ArrayList<>();
-        for (TableMappingRes mapping : ordered) {
-            Map<String, Object> table = new LinkedHashMap<>();
-            table.put("tableMappingId", mapping.getId());
-            table.put("sourceTable", mapping.getSourceTable());
-            table.put("destinationTable", mapping.getDestinationTable());
-            table.put("writeMode", mapping.getWriteMode());
-            table.put("keyStrategy", mapping.getEffectiveKeyStrategy());
-            table.put("logicalEntity", mapping.getLogicalEntity());
-            table.put("sourceBusinessKey", mapping.getSourceBusinessKey());
-            table.put("sourceJoins", mapping.getSourceJoins());
-            table.put("columns", resolved.columnsByTable().getOrDefault(mapping.getId(), List.of()));
-            tables.add(table);
-        }
-        snapshot.put("tables", tables);
-        return toJson(snapshot);
     }
 
     private String toJson(Object value) {

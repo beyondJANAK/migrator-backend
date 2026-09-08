@@ -74,6 +74,7 @@ public class FailedRecordRetryService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
+    private final com.migrator.app.service.access.RunAccess runAccess;
     private final MigrationNotifier notifier;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
@@ -85,6 +86,7 @@ public class FailedRecordRetryService {
     private final LookupResolver lookupResolver;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
+    private final ExecutionPlanService executionPlans;
 
     /**
      * Retries the given records, or every open failure in the run when {@code recordIds} is empty.
@@ -94,9 +96,14 @@ public class FailedRecordRetryService {
      * would race it for both - and could insert a row the engine is moments away from inserting
      * itself.</p>
      */
+    @org.springframework.transaction.annotation.Transactional
     public RetryOutcomeRes retry(Long projectId, Long runId, List<Long> recordIds) {
         projectAccess.assertCanAccess(projectId);
-        MigrationRun run = requireRetryableRun(projectId, runId);
+        MigrationRun run = runAccess.require(projectId, runId);
+        runAccess.lock(run);
+        run = requireRetryableRun(projectId, runId);
+        writer.assertExecutionWritable(run, runAccess.writableDestination(run));
+        if (run.getRolledBackAt() != null) throw new BadRequestException("A rolled-back run cannot be retried.");
 
         List<MigrationFailedRecord> selected = recordIds == null || recordIds.isEmpty()
                 ? failedRecordRepository.findRetryable(runId, "", MAX_RETRY_PER_REQUEST)
@@ -115,6 +122,7 @@ public class FailedRecordRetryService {
 
         PreflightService.Resolved resolved =
                 preflightService.resolveForEngine(projectId, run.getProfileId());
+        executionPlans.assertMatches(run, resolved);
         if (!resolved.canProceed()) {
             throw new BadRequestException("The profile has "
                     + resolved.preflight().getBlockerCount()
@@ -207,14 +215,7 @@ public class FailedRecordRetryService {
         return new Pass(resolved, stillFailing);
     }
 
-    /**
-     * One table's worth, in one transaction.
-     *
-     * <p>The transaction covers the destination writes, the identity-map rows and the record
-     * bookkeeping together, for the same reason the engine's batches do: if the identity map could
-     * commit separately from the rows it describes, a crash in between would leave a written row the
-     * map has no record of, and the next retry would write it again.</p>
-     */
+    /** Destination batches commit with their journal before application retry bookkeeping. */
     private Pass runGroup(TableMappingRes mapping, List<MigrationFailedRecord> records,
                           Context context) {
         List<ColumnMappingRes> columns = context.columns(mapping);
@@ -222,9 +223,9 @@ public class FailedRecordRetryService {
                 .getOrDefault(mapping.getDestinationTable(), List.of());
         DestinationWriter.Session write = writer.open(context.resolved.destination(), mapping,
                 columns.stream().map(ColumnMappingRes::getDestinationColumn).toList(),
-                destinationSchema);
+                destinationSchema).execution(context.run.getExecutionId());
 
-        return transactionTemplate.execute(status -> {
+        return transactionTemplate.execute(status -> write.batch(() -> {
             int resolved = 0;
             int stillFailing = 0;
             List<MigrationRecordEvent> events = new ArrayList<>();
@@ -241,6 +242,7 @@ public class FailedRecordRetryService {
                                     null));
                     continue;
                 }
+                write.sourceKey(record.getSourceReference());
                 RowWriter.Outcome outcome = rowWriter.write(composer.toRow(row), mapping, columns,
                         write, context.identityMap, context.lookups);
                 if (outcome.settled()) {
@@ -255,7 +257,7 @@ public class FailedRecordRetryService {
             failedRecordRepository.saveAll(records);
             eventRepository.saveAll(events);
             return new Pass(resolved, stillFailing);
-        });
+        }));
     }
 
     /** Moves the record to where this attempt leaves it, and writes the history row for it. */
@@ -370,11 +372,13 @@ public class FailedRecordRetryService {
      */
     private final class Context implements AutoCloseable {
 
+        private final MigrationRun run;
         private final PreflightService.Resolved resolved;
         private final IdentityMapService.Session identityMap;
         private final LookupResolver.Session lookups;
 
         private Context(PreflightService.Resolved resolved, MigrationRun run) {
+            this.run = run;
             this.resolved = resolved;
             this.identityMap = identityMapService.open(run.getId(), run.getResumedFromRunId());
             this.lookups = lookupResolver.open(resolved.destination());

@@ -99,16 +99,15 @@ public class ProjectAccess {
      * environment, reach all of them.</p>
      */
     public boolean canAccessEnvironment(Long projectId, Long environmentId) {
-        if (environmentId == null) {
-            return canAccess(projectId);
-        }
-        Long userId = authenticatedUser.getId();
-        if (userId == null || projectId == null) {
-            return false;
-        }
-        return isSystemAdmin()
-                || projectRepository.isCreatedBy(projectId, userId)
-                || projectMemberRepository.coversEnvironment(userId, projectId, environmentId);
+        return canAccessEnvironment(authenticatedUser.getId(), projectId, environmentId);
+    }
+
+    /** Explicit identity for background transports; never depends on a servlet request. */
+    public boolean canAccessEnvironment(Long userId, Long projectId, Long environmentId) {
+        if (userId == null || projectId == null) return false;
+        return isSystemAdmin(userId) || projectRepository.isCreatedBy(projectId, userId)
+                || (environmentId == null ? projectMemberRepository.isMember(userId, projectId)
+                : projectMemberRepository.coversEnvironment(userId, projectId, environmentId));
     }
 
     // --- the assertions -------------------------------------------------------------------------

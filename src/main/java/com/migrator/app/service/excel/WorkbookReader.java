@@ -69,14 +69,21 @@ public class WorkbookReader {
      * serving one from the other's cache entry would produce a mapping against columns that do not
      * exist.</p>
      */
-    public List<ExcelUtil.SheetData> sheets(ExcelSource source, int headerRow) {
+    public synchronized List<ExcelUtil.SheetData> sheets(ExcelSource source, int headerRow) {
         String key = source.getObjectKey() + "#" + headerRow;
         List<ExcelUtil.SheetData> cached = cache.get(key);
         if (cached != null) {
             return cached;
         }
         List<ExcelUtil.SheetData> parsed = parse(source, headerRow);
-        cache.put(key, parsed);
+        long bytes = weight(parsed);
+        synchronized (cache) {
+            if (bytes <= 16L * 1024 * 1024) {
+                while (!cache.isEmpty() && cache.values().stream().mapToLong(WorkbookReader::weight).sum() + bytes > 32L * 1024 * 1024)
+                    cache.remove(cache.keySet().iterator().next());
+                cache.put(key, parsed);
+            }
+        }
         return parsed;
     }
 
@@ -98,6 +105,15 @@ public class WorkbookReader {
         synchronized (cache) {
             cache.keySet().removeIf(key -> key.startsWith(source.getObjectKey() + "#"));
         }
+    }
+
+    private static long weight(List<ExcelUtil.SheetData> sheets) {
+        long bytes = 0;
+        for (var sheet : sheets) for (var row : sheet.rows()) {
+            bytes += 64;
+            for (var value : row.values()) bytes += 80L + (value instanceof String text ? 2L * text.length() : 32L);
+        }
+        return bytes;
     }
 
     private List<ExcelUtil.SheetData> parse(ExcelSource source, int headerRow) {

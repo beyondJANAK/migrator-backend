@@ -17,21 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * The identity map (docs/RELATIONSHIPS.md §3) and the idempotency ledger (platform review §19).
- *
- * <p>Two jobs from one table, and the second is the one that makes a run restartable. As each
- * entity is written, the key the destination assigned is recorded against its <i>business</i> key -
- * the tuple that identifies the thing in data terms rather than storage terms. Later mappings
- * needing a foreign key to it read the key back here, and types stop mattering: the destination key
- * is stored as text with its declared type beside it, so {@code uuid} to {@code bigserial} and
- * {@code bigint} to {@code uuid} are the same mechanism.</p>
- *
- * <p>Before writing anything, the engine asks whether the business key is already recorded. If it
- * is, an earlier attempt of this run wrote that row and it is skipped rather than duplicated. That
- * is the whole of idempotency, and it is why a resumed run can safely overlap the batch it was
- * interrupted in.</p>
- */
+/** Application-side business identity index. DestinationLedger owns durable operation replay. */
 @Service
 @RequiredArgsConstructor
 public class IdentityMapService {
@@ -45,25 +31,8 @@ public class IdentityMapService {
      */
     private static final int CACHE_SIZE = 20_000;
 
-    /**
-     * Separates the parts of a business key before hashing. A control character rather than a comma
-     * because it cannot occur in ordinary data, and it is escaped anyway - without both,
-     * {@code ["a,b", "c"]} and {@code ["a", "b,c"]} would hash alike and two different entities
-     * would share one destination key.
-     */
-    private static final String KEY_SEPARATOR = "\u001f";
-    private static final String KEY_SEPARATOR_ESCAPED = "\\u001f";
-    /** Distinguishes a null part from an empty-string part, which are different business keys. */
-    private static final String NULL_PART = "\u0000";
-
-    /**
-     * Marks an identity-map row that exists only so a run can be undone (slice 16).
-     *
-     * <p>A NUL character, because it cannot occur in a logical entity name anybody typed - which is
-     * what guarantees a rollback row can never be returned by a business-key lookup and change what
-     * the engine believes it has already written.</p>
-     */
-    static final String ROLLBACK_ENTITY_PREFIX = "\u0000";
+    /** Printable reserved namespace; mapping validation excludes it. */
+    static final String ROLLBACK_ENTITY_PREFIX = "__migrator_rollback__:";
 
     private final MigrationIdMapRepository idMapRepository;
 
@@ -142,8 +111,7 @@ public class IdentityMapService {
          * recorded, so a run is undoable whether or not somebody configured cross-table identity for
          * an unrelated reason.</p>
          *
-         * <p><b>Write-only.</b> The entity name is prefixed with a NUL, which cannot occur in a name
-         * anybody typed, so {@link #find} can never match one of these and the engine's idempotency
+         * <p><b>Write-only.</b> The entity name uses a reserved printable prefix, so {@link #find} can never match one of these and the engine's idempotency
          * path is untouched. The cache is not written either: these rows are never read back, and
          * filling a bounded LRU with entries nobody will ask for would evict the parent keys it
          * exists to hold.</p>
@@ -170,14 +138,7 @@ public class IdentityMapService {
             return !pending.isEmpty();
         }
 
-        /**
-         * Writes the buffer.
-         *
-         * <p>Called in the same transaction as the batch whose keys it holds. If it were not, a
-         * crash between the two would leave rows in the destination that the map has no record of -
-         * and the next attempt would write them again, which is precisely the duplication the map
-         * exists to prevent.</p>
-         */
+        /** Persists application identities in the same transaction as the checkpoint. */
         public void flush() {
             if (pending.isEmpty()) {
                 return;
@@ -207,16 +168,12 @@ public class IdentityMapService {
 
     /** The readable form of the same tuple, kept beside the hash for reading the table by hand. */
     public String text(List<String> businessKeyValues) {
-        StringBuilder joined = new StringBuilder();
-        for (String value : businessKeyValues) {
-            if (!joined.isEmpty()) {
-                joined.append(KEY_SEPARATOR);
-            }
-            joined.append(value == null
-                    ? NULL_PART
-                    : value.replace(KEY_SEPARATOR, KEY_SEPARATOR_ESCAPED));
+        // Versioned JSON preserves nulls, empty leading parts, escapes and tuple boundaries.
+        try {
+            return "v2:" + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(businessKeyValues);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalArgumentException("Cannot encode business key", e);
         }
-        return joined.toString();
     }
 
     private static String sha256(String value) {

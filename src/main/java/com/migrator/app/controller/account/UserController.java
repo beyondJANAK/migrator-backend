@@ -66,7 +66,8 @@ public class UserController extends BaseController {
     @RequiresPermission(module = ModuleCode.USERS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> getUser(@PathVariable Long id) {
         return ResponseEntity.ok(
-                successResponse(userService.getUserById(id),
+                successResponse(
+                        userService.getUserById(id),
                         Message.SUCCESS, "User fetched"));
     }
 
@@ -75,7 +76,8 @@ public class UserController extends BaseController {
     @RequiresPermission(module = ModuleCode.USERS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> toggleUser(@PathVariable Long id) {
         return ResponseEntity.ok(
-                successResponse(userService.toggleUser(id),
+                successResponse(
+                        userService.toggleUser(id),
                         Message.UPDATE, "User status"));
     }
 

@@ -13,6 +13,7 @@ import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipInputStream;
 
 /**
  * Reading and writing spreadsheets, shared by every feature that exports or imports one.
@@ -117,8 +119,7 @@ public final class ExcelUtil {
                     // SXSSF cannot measure rows it has already flushed, so tracking has to be
                     // asked for before writing. Widths are clamped: one long error message must
                     // not make a column wider than the screen.
-                    sheet.setColumnWidth(column, Math.min(60 * 256,
-                            Math.max(12 * 256, (data.headers().get(column).length() + 6) * 256)));
+                    sheet.setColumnWidth(column, Math.clamp((data.headers().get(column).length() + 6) * 256L, 12 * 256, 60 * 256));
                 }
             }
             workbook.write(out);
@@ -154,8 +155,28 @@ public final class ExcelUtil {
      * number, so it means the same thing on a sheet that starts at row 1 and one that starts at row
      * 4 - which is what a person picking "row 3" in a preview is pointing at.</p>
      */
+    private static InputStream boundedWorkbook(InputStream input) throws IOException {
+        byte[] bytes = input.readNBytes(25 * 1024 * 1024 + 1);
+        if (bytes.length > 25 * 1024 * 1024) throw new BadRequestException("Workbook exceeds 25 MB.");
+        if (bytes.length >= 2 && bytes[0] == 'P' && bytes[1] == 'K') {
+            long expanded = 0;
+            try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+                byte[] buffer = new byte[8192]; int entries = 0;
+                while (zip.getNextEntry() != null) {
+                    if (++entries > 10_000) throw new BadRequestException("Workbook has too many ZIP entries.");
+                    int read;
+                    while ((read = zip.read(buffer)) != -1) {
+                        expanded += read;
+                        if (expanded > 32L * 1024 * 1024) throw new BadRequestException("Workbook exceeds the 32 MB expanded-data limit. Split it into smaller files.");
+                    }
+                }
+            }
+        }
+        return new ByteArrayInputStream(bytes);
+    }
+
     public static List<SheetData> read(InputStream input, int headerRow) {
-        try (Workbook workbook = WorkbookFactory.create(input)) {
+        try (Workbook workbook = WorkbookFactory.create(boundedWorkbook(input))) {
             List<SheetData> sheets = new ArrayList<>();
             for (int index = 0; index < workbook.getNumberOfSheets(); index++) {
                 Sheet sheet = workbook.getSheetAt(index);

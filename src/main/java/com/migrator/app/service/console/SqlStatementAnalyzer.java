@@ -161,8 +161,16 @@ public class SqlStatementAnalyzer {
 
     private StatementKind classify(List<Token> tokens) {
         String verb = tokens.getFirst().word();
+        // Mixed/nested writes require every write grant, regardless of the outer verb.
+        if ((verb.equals("with") || verb.equals("explain")) && tokens.stream()
+                .anyMatch(t -> (tokens.getFirst().word().equals("explain") || t.depth() > 0) && Set.of("insert", "update", "delete", "merge", "create", "into").contains(t.word()))) {
+            return StatementKind.OTHER;
+        }
         if (verb.equals("with")) {
             verb = cteVerb(tokens);
+        }
+        if (verb.equals("select") && tokens.stream().anyMatch(t -> t.word().equals("into"))) {
+            return StatementKind.CREATE;
         }
         if (READ_VERBS.contains(verb)) {
             return StatementKind.READ;
@@ -195,7 +203,7 @@ public class SqlStatementAnalyzer {
                 .filter(token -> token.depth() == 0 && CTE_VERBS.contains(token.word()))
                 .findFirst()
                 .map(Token::word)
-                .orElse("select");
+                .orElse("unknown");
     }
 
     /**
@@ -209,7 +217,7 @@ public class SqlStatementAnalyzer {
      */
     private boolean isProhibited(List<Token> tokens) {
         String first = tokens.getFirst().word();
-        if (PROHIBITED_PHRASES.contains(first)) {
+        if (SESSION_VERBS.contains(first) || PROHIBITED_PHRASES.contains(first)) {
             return true;
         }
         return tokens.size() > 1 && PROHIBITED_PHRASES.contains(first + " " + tokens.get(1).word());

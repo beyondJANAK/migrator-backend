@@ -58,12 +58,7 @@ public interface ConnectionMapper {
                                  and (pm.environment_id is null or pm.environment_id = c.environment_id)))
             order by e.display_order, c.name
             """)
-    Page<ConnectionRes> getConnections(@Param("projectId") Long projectId,
-                                       @Param("environmentId") Long environmentId,
-                                       @Param("searchValue") String searchValue,
-                                       @Param("userId") Long userId,
-                                       @Param("seesAll") boolean seesAll,
-                                       Page<ConnectionRes> page);
+    Page<ConnectionRes> getConnections(Long projectId, Long environmentId, String searchValue, Long userId, boolean seesAll, Page<ConnectionRes> page);
 
     /** Enabled connections in one environment, for the migration profile pickers (slice 5). */
     @Select("""
@@ -74,5 +69,5 @@ public interface ConnectionMapper {
               and c.enabled = true
             order by c.name
             """)
-    List<DropdownRes> getConnectionOptions(@Param("environmentId") Long environmentId);
+    List<DropdownRes> getConnectionOptions(Long environmentId);
 }

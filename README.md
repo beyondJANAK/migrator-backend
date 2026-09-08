@@ -10,48 +10,13 @@ the full spec and architecture this project follows.
 
 ## Run locally
 
-1. Copy `.env.example` to `.env` and fill in `JWT_SECRET_KEY`, `JWT_REFRESH_KEY`, and
-   `APP_ENCRYPTION_KEY` (each a base64-encoded 32-byte value - `openssl rand -base64 32`).
-   Export them into your shell (or use an env-loading tool); Spring Boot does not read `.env`
-   files itself.
+1. Start the local services with `docker compose up -d` from this directory. PostgreSQL uses port **5433**.
+2. Run `APP_PROFILE=dev mvn spring-boot:run`. Flyway creates a fresh schema, then Hibernate validates it.
+3. Sign in as `admin` / `admin123` only in this explicit development profile.
 
-2. Start infrastructure:
+For an existing database, baseline/upgrade it as described in [the implementation guide](../IMPLEMENTATION_GUIDE.md) before starting. Do not reapply the historical SQL scripts to a new Flyway-managed database.
 
-   ```bash
-   docker-compose up -d
-   ```
-
-   This brings up Postgres (`localhost:5433`, db `migrator_db`), Redis (`localhost:6379`),
-   and MinIO (API `localhost:9010`, console `localhost:9011`).
-
-   Postgres and MinIO use non-default host ports on purpose - 5432 and 9000/9001 are often
-   already taken on a dev machine (a native Postgres install, an SSH tunnel to a remote MinIO).
-   The containers still listen on the standard ports internally.
-
-3. Apply the audit-trigger script once per environment (schema tables themselves are handled
-   automatically by Hibernate `ddl-auto: update`; this script only adds the trigger functions,
-   which Hibernate cannot create):
-
-   ```bash
-   psql "postgresql://postgres:postgres@localhost:5432/migrator_db" -f database/AuditLog.sql
-   ```
-
-4. Run the app:
-
-   ```bash
-   mvn spring-boot:run
-   ```
-
-5. Log in with the seeded default admin:
-
-   ```bash
-   curl -s -X POST http://localhost:8080/api/v1/auth/login \
-     -H "Content-Type: application/json" \
-     -d '{"data": {"username": "admin", "password": "admin123"}}'
-   ```
-
-   Default admin credentials: `admin` / `admin123`. Change or seed real users once the user
-   management slice lands.
+Production supplies its own secrets and initial administrator password. See the guide for execution-journal permissions, supported mapping limits, approval, recovery and test commands.
 
 ## Structure
 
@@ -305,7 +270,9 @@ Resolution goes through `PermissionService`: the role half is Redis-cached per u
 varies by project) and evicted immediately when roles or grants change; the membership half is a
 single indexed existence check.
 
-## Notes
+## Historical implementation notes
+
+These notes describe earlier slices. [IMPLEMENTATION_GUIDE.md](../IMPLEMENTATION_GUIDE.md) supersedes their manual-schema, token, execution and deployment claims.
 
 - A profile currently maps **one source table to one destination table** at a time. That covers
   most migrations, and splitting a table across several destinations already works as several

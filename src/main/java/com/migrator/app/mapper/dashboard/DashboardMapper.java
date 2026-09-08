@@ -90,9 +90,7 @@ public interface DashboardMapper {
                       join visible_runs vr on vr.id = f.run_id
                      where f.is_active = true and f.status = 'OPEN')            as openFailures
             """)
-    DashboardCountsRes getCounts(@Param("userId") Long userId,
-                                 @Param("isAdmin") boolean isAdmin,
-                                 @Param("includeUsers") boolean includeUsers);
+    DashboardCountsRes getCounts(Long userId, boolean isAdmin, boolean includeUsers);
 
     /**
      * One row per day in the window, oldest first.
@@ -129,9 +127,7 @@ public interface DashboardMapper {
             group by gs.ts
             order by gs.ts
             """)
-    List<DashboardTrendPointRes> getTrend(@Param("userId") Long userId,
-                                          @Param("isAdmin") boolean isAdmin,
-                                          @Param("days") int days);
+    List<DashboardTrendPointRes> getTrend(Long userId, boolean isAdmin, int days);
 
     /**
      * The busiest projects in the window, most active first.
@@ -180,10 +176,7 @@ public interface DashboardMapper {
             order by count(r.id) desc, last_run.started_at desc nulls last, p.name
             limit #{limit}
             """)
-    List<DashboardProjectRes> getProjectActivity(@Param("userId") Long userId,
-                                                 @Param("isAdmin") boolean isAdmin,
-                                                 @Param("days") int days,
-                                                 @Param("limit") int limit);
+    List<DashboardProjectRes> getProjectActivity(Long userId, boolean isAdmin, int days, int limit);
 
     /**
      * The most recent runs, live ones first.
@@ -231,7 +224,5 @@ public interface DashboardMapper {
                      r.id desc
             limit #{limit}
             """)
-    List<DashboardRunRes> getRecentRuns(@Param("userId") Long userId,
-                                        @Param("isAdmin") boolean isAdmin,
-                                        @Param("limit") int limit);
+    List<DashboardRunRes> getRecentRuns(Long userId, boolean isAdmin, int limit);
 }

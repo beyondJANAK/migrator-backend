@@ -32,7 +32,7 @@ public interface UserMapper {
             group by u.id, u.username, u.email, u.is_active, u.created_date, u.modified_date
             order by u.username
             """)
-    Page<UserRes> getUsers(@Param("searchValue") String searchValue, @Param("isActive") Boolean isActive, Page<UserRes> page);
+    Page<UserRes> getUsers(String searchValue, Boolean isActive, Page<UserRes> page);
 
     /** Active users as id/name pairs, for pickers such as project member assignment. */
     @Select("""

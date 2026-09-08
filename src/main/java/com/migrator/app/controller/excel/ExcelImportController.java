@@ -44,8 +44,7 @@ public class ExcelImportController extends BaseController {
     /** §7 "Upload Excel". Stores the file, then parses it to learn what sheets it holds. */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiresPermission(module = ModuleCode.EXCEL_IMPORT, action = PermissionAction.CREATE)
-    public ResponseEntity<GlobalApiRes<?>> upload(@PathVariable Long projectId,
-                                                  @RequestPart("file") MultipartFile file) {
+    public ResponseEntity<GlobalApiRes<?>> upload(@PathVariable Long projectId, @RequestPart("file") MultipartFile file) {
         return ResponseEntity.ok(
                 successResponse(
                         excelImportService.upload(projectId, file),
@@ -64,8 +63,7 @@ public class ExcelImportController extends BaseController {
     /** §7 "Select Sheet" — the workbook with every sheet and the columns each one yields. */
     @GetMapping(ApiConstants.ExcelImport.SOURCE)
     @RequiresPermission(module = ModuleCode.EXCEL_IMPORT, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> get(@PathVariable Long projectId,
-                                               @PathVariable Long sourceId) {
+    public ResponseEntity<GlobalApiRes<?>> get(@PathVariable Long projectId, @PathVariable Long sourceId) {
         return ResponseEntity.ok(
                 successResponse(
                         excelImportService.get(projectId, sourceId),
@@ -81,22 +79,17 @@ public class ExcelImportController extends BaseController {
      */
     @PostMapping(ApiConstants.ExcelImport.PREVIEW)
     @RequiresPermission(module = ModuleCode.EXCEL_IMPORT, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> preview(@PathVariable Long projectId,
-                                                   @PathVariable Long sourceId,
-                                                   @PathVariable String sheetName,
-                                                   @Valid @RequestBody GlobalApiReq<SheetHeaderReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> preview(@PathVariable Long projectId, @PathVariable Long sourceId, @PathVariable String sheetName, @Valid @RequestBody GlobalApiReq<SheetHeaderReq> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        excelImportService.preview(projectId, sourceId, sheetName,
-                                request.getData()),
+                        excelImportService.preview(projectId, sourceId, sheetName, request.getData()),
                         Message.SUCCESS, "Preview ready"));
     }
 
     /** Removes the workbook and its stored file. Refused while a profile still reads from it. */
     @DeleteMapping(ApiConstants.ExcelImport.SOURCE)
     @RequiresPermission(module = ModuleCode.EXCEL_IMPORT, action = PermissionAction.DELETE)
-    public ResponseEntity<GlobalApiRes<?>> delete(@PathVariable Long projectId,
-                                                  @PathVariable Long sourceId) {
+    public ResponseEntity<GlobalApiRes<?>> delete(@PathVariable Long projectId, @PathVariable Long sourceId) {
         return ResponseEntity.ok(
                 successResponse(
                         excelImportService.delete(projectId, sourceId),

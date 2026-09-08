@@ -144,9 +144,14 @@ public class KeysetSourceReader implements SourceReader {
             arguments.add(batchSize);
         }
 
+        if (keyColumn == null) {
+            sql.append(" limit ?"); arguments.add(Math.min(batchSize, 10_000) + 1);
+        }
         List<Map<String, Object>> rows =
                 jdbc.query(sql.toString(), KeysetSourceReader::toRow, arguments.toArray());
 
+        if (keyColumn == null && rows.size() > Math.min(batchSize, 10_000))
+            throw new IllegalArgumentException("A bounded read requires a source primary key for this table.");
         String lastKey = afterKey;
         if (keyColumn != null && !rows.isEmpty()) {
             Object value = rows.get(rows.size() - 1).get(keyColumn);

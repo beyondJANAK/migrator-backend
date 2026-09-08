@@ -1,6 +1,7 @@
 package com.migrator.app.mapper.history;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.history.HistoryStatsRes;
 import com.migrator.app.dto.res.history.MigrationHistoryRes;
 import org.apache.ibatis.annotations.Mapper;
@@ -112,18 +113,10 @@ public interface MigrationHistoryMapper {
                    or r.destination_connection_name ilike '%' || #{searchValue} || '%')
             order by r.id desc
             """)
-    Page<MigrationHistoryRes> getHistory(@Param("userId") Long userId,
-                                         @Param("isAdmin") boolean isAdmin,
-                                         @Param("projectId") Long projectId,
-                                         @Param("profileId") Long profileId,
-                                         @Param("status") String status,
-                                         @Param("triggerKind") String triggerKind,
-                                         @Param("startedBy") Long startedBy,
-                                         @Param("productionOnly") boolean productionOnly,
-                                         @Param("fromDate") LocalDate fromDate,
-                                         @Param("toDate") LocalDate toDate,
-                                         @Param("searchValue") String searchValue,
-                                         Page<MigrationHistoryRes> page);
+    Page<MigrationHistoryRes> getHistory(
+            Long userId, boolean isAdmin, Long projectId, Long profileId, String status, String triggerKind, Long startedBy,
+            boolean productionOnly, LocalDate fromDate, LocalDate toDate, String searchValue, Page<MigrationHistoryRes> page
+    );
 
     /**
      * The same set of runs, as one row of totals.
@@ -205,17 +198,10 @@ public interface MigrationHistoryMapper {
                    or r.source_connection_name ilike '%' || #{searchValue} || '%'
                    or r.destination_connection_name ilike '%' || #{searchValue} || '%')
             """)
-    HistoryStatsRes getStats(@Param("userId") Long userId,
-                             @Param("isAdmin") boolean isAdmin,
-                             @Param("projectId") Long projectId,
-                             @Param("profileId") Long profileId,
-                             @Param("status") String status,
-                             @Param("triggerKind") String triggerKind,
-                             @Param("startedBy") Long startedBy,
-                             @Param("productionOnly") boolean productionOnly,
-                             @Param("fromDate") LocalDate fromDate,
-                             @Param("toDate") LocalDate toDate,
-                             @Param("searchValue") String searchValue);
+    HistoryStatsRes getStats(
+            Long userId, boolean isAdmin, Long projectId, Long profileId, String status, String triggerKind,
+            Long startedBy, boolean productionOnly, LocalDate fromDate, LocalDate toDate, String searchValue
+    );
 
     /**
      * The projects that actually appear in the caller's history, for the screen's project filter.
@@ -241,9 +227,7 @@ public interface MigrationHistoryMapper {
                                  and pm.is_active = true))
             order by p.name
             """)
-    List<com.migrator.app.core.dto.res.DropdownRes> getProjectsWithHistory(
-            @Param("userId") Long userId,
-            @Param("isAdmin") boolean isAdmin);
+    List<DropdownRes> getProjectsWithHistory(Long userId, boolean isAdmin);
 
     /**
      * The profiles that actually appear in the caller's history, for the screen's profile filter.
@@ -278,8 +262,5 @@ public interface MigrationHistoryMapper {
             ) latest
             order by latest.name
             """)
-    List<com.migrator.app.core.dto.res.DropdownRes> getProfilesWithHistory(
-            @Param("userId") Long userId,
-            @Param("isAdmin") boolean isAdmin,
-            @Param("projectId") Long projectId);
+    List<DropdownRes> getProfilesWithHistory(Long userId, boolean isAdmin, Long projectId);
 }

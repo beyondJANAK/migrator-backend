@@ -63,6 +63,7 @@ public class ReportService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
+    private final com.migrator.app.service.access.RunAccess runAccess;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final ReportMapper reportMapper;
@@ -311,6 +312,7 @@ public class ReportService {
      * being able to see a project is not the same as being allowed to read that.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        runAccess.require(projectId, runId);
         projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");
         if (!run.getProjectId().equals(projectId)) {

@@ -43,9 +43,7 @@ public interface EnvironmentMapper {
                                  and pm.is_active = true))
             order by e.display_order, e.name
             """)
-    List<EnvironmentRes> getEnvironments(@Param("projectId") Long projectId,
-                                         @Param("userId") Long userId,
-                                         @Param("seesAll") boolean seesAll);
+    List<EnvironmentRes> getEnvironments(Long projectId, Long userId, boolean seesAll);
 
     /** Enabled environments as id/name pairs, for connection and migration pickers. */
     @Select("""
@@ -56,7 +54,7 @@ public interface EnvironmentMapper {
               and e.enabled = true
             order by e.display_order, e.name
             """)
-    List<DropdownRes> getEnvironmentOptions(@Param("projectId") Long projectId);
+    List<DropdownRes> getEnvironmentOptions(Long projectId);
 
     @Select("""
             select e.id            as id,

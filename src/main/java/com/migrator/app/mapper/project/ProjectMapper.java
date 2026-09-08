@@ -37,10 +37,6 @@ public interface ProjectMapper {
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
                                        or p.code ilike '%' || #{searchValue} || '%')
               and (#{status} = '' or p.status = #{status})
-              -- The access rule, and the one this query was missing entirely: an administrator sees
-              -- every project, anybody else sees the ones they were assigned to or created. Without
-              -- it, the Projects screen listed the whole installation to every signed-in user —
-              -- names, codes and member counts of projects they cannot open.
               and (#{isAdmin} = true
                    or p.created_by = #{userId}
                    or exists (select 1 from project_members pm
@@ -48,10 +44,7 @@ public interface ProjectMapper {
                                  and pm.is_active = true))
             order by p.name
             """)
-    Page<ProjectRes> getProjects(@Param("searchValue") String searchValue, @Param("status") String status,
-                                 @Param("userId") Long userId,
-                                 @Param("isAdmin") boolean isAdmin,
-                                 Page<ProjectRes> page);
+    Page<ProjectRes> getProjects(String searchValue, String status, Long userId, boolean isAdmin, Page<ProjectRes> page);
 
     /**
      * Everyone assigned to one project, one row per environment they may work in (a single row
@@ -71,7 +64,7 @@ public interface ProjectMapper {
               and pm.is_active = true
             order by u.username, e.display_order, e.name
             """)
-    List<ProjectMemberRow> getMembers(@Param("projectId") Long projectId);
+    List<ProjectMemberRow> getMembers(Long projectId);
 
     /**
      * Role names held by the project's members. Separate from {@link #getMembers} on purpose:
@@ -86,14 +79,14 @@ public interface ProjectMapper {
               and pm.is_active = true
             order by r.name
             """)
-    List<UserRoleRow> getMemberRoles(@Param("projectId") Long projectId);
+    List<UserRoleRow> getMemberRoles(Long projectId);
 
     /** Distinct members of one project, for the detail response. */
     @Select("""
             select count(distinct pm.user_id) from project_members pm
             where pm.project_id = #{projectId} and pm.is_active = true
             """)
-    long countMembers(@Param("projectId") Long projectId);
+    long countMembers(Long projectId);
 
     /**
      * Projects the user may open, for the init payload - id and name only, never a full row.
@@ -117,8 +110,7 @@ public interface ProjectMapper {
                                where pm.user_id = #{userId} and pm.project_id = p.id and pm.is_active = true))
             order by p.name
             """)
-    List<DropdownRes> getAccessibleProjects(@Param("userId") Long userId,
-                                            @Param("isAdmin") boolean isAdmin);
+    List<DropdownRes> getAccessibleProjects(Long userId, boolean isAdmin);
 
     @Select("""
             select p.id          as id,
@@ -132,17 +124,11 @@ public interface ProjectMapper {
               and p.status = 'ACTIVE'
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
                                        or p.code ilike '%' || #{searchValue} || '%')
-              -- The system administrator sees every project; anybody else sees the ones they
-              -- created or were assigned to. When the flag is true the user clauses are never
-              -- evaluated, so an administrator's list costs no membership lookup.
               and (#{isAdmin} = true
                    or p.created_by = #{userId}
                    or exists (select 1 from project_members pm
                                where pm.user_id = #{userId} and pm.project_id = p.id and pm.is_active = true))
             order by p.name
             """)
-    Page<ProjectPickRes> pickProjects(@Param("userId") Long userId,
-                                      @Param("isAdmin") boolean isAdmin,
-                                      @Param("searchValue") String searchValue,
-                                      Page<ProjectPickRes> page);
+    Page<ProjectPickRes> pickProjects(Long userId, boolean isAdmin, String searchValue, Page<ProjectPickRes> page);
 }

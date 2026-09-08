@@ -9,3 +9,17 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+  datasource:
+    password: ${APP_DB_PASSWORD:postgres}
+jwt:
+  secret-key: ${JWT_SECRET_KEY:1C7cnAh5/b0SmDWVxH0/oA3Am8f3H15q384xnyX8Chg=}
+  refresh-key: ${JWT_REFRESH_KEY:yjB5HfmXG7MjxndQHGG1I+8EdgqFvDK67vlTdm70cJg=}
+app:
+  encryption-key: ${APP_ENCRYPTION_KEY:dH2OlYtSYyV/6FojNd/m4qnJ949lds7ObmG+u1bpEyI=}
+  bootstrap-password: ${APP_BOOTSTRAP_PASSWORD:admin123}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+minio:
+  access-key: ${MINIO_ACCESS_KEY:minioadmin}
+  secret-key: ${MINIO_SECRET_KEY:minioadmin}

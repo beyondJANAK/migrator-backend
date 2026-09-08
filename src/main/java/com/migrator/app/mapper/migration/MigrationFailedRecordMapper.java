@@ -56,11 +56,5 @@ public interface MigrationFailedRecordMapper {
                    or f.error_message ilike '%' || #{searchValue} || '%')
             order by f.id
             """)
-    Page<FailedRecordRes> getRecords(@Param("runId") Long runId,
-                                     @Param("status") String status,
-                                     @Param("failureKind") String failureKind,
-                                     @Param("errorCategory") String errorCategory,
-                                     @Param("destinationTable") String destinationTable,
-                                     @Param("searchValue") String searchValue,
-                                     Page<FailedRecordRes> page);
+    Page<FailedRecordRes> getRecords(Long runId, String status, String failureKind, String errorCategory, String destinationTable, String searchValue, Page<FailedRecordRes> page);
 }

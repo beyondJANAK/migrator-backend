@@ -63,16 +63,9 @@ public interface AuditMapper {
                       from jsonb_object_keys(coalesce(a.changed_fields, '{}'::jsonb)) as k)
                                                        as changedFields
             from audit_logs a
-            -- action_by holds a user id as text, or the literal 'SYSTEM'. The id is cast to text
-            -- rather than the other way round: casting 'SYSTEM' to bigint aborts the whole query,
-            -- and a regex guard beside the cast does not reliably prevent that - the planner is
-            -- free to evaluate the cast before the guard, and with a GROUP BY it does.
-            left join users u on a.action_by = cast(u.id as text)
             where (#{tableName} = '' or a.table_name = #{tableName})
               and (#{action} = '' or a.action = #{action})
               and (#{actionBy} = '' or a.action_by = #{actionBy})
-              -- A reference id alone means nothing: id 7 exists in every table. It only narrows
-              -- anything alongside the table it belongs to, so it is only applied with one.
               and (#{referenceId} = '' or #{tableName} = ''
                    or a.reference_id = #{referenceId})
               and (cast(#{fromDate} as date) is null or a.action_date >= #{fromDate})
@@ -85,14 +78,10 @@ public interface AuditMapper {
                    or cast(a.changed_fields as text) ilike '%' || #{searchValue} || '%')
             order by a.id desc
             """)
-    Page<AuditLogRes> getAuditLogs(@Param("tableName") String tableName,
-                                   @Param("action") String action,
-                                   @Param("actionBy") String actionBy,
-                                   @Param("referenceId") String referenceId,
-                                   @Param("fromDate") LocalDate fromDate,
-                                   @Param("toDate") LocalDate toDate,
-                                   @Param("searchValue") String searchValue,
-                                   Page<AuditLogRes> page);
+    Page<AuditLogRes> getAuditLogs(
+            String tableName, String action, String actionBy, String referenceId,
+            LocalDate fromDate, LocalDate toDate, String searchValue, Page<AuditLogRes> page
+    );
 
     /** One entry's header, for the detail view. Same shape as a list row, by one id. */
     @Select("""
@@ -115,7 +104,7 @@ public interface AuditMapper {
             left join users u on a.action_by = cast(u.id as text)
             where a.id = #{id}
             """)
-    AuditLogRes getAuditLog(@Param("id") Long id);
+    AuditLogRes getAuditLog(Long id);
 
     /**
      * The fields an update changed, before and after.
@@ -135,7 +124,7 @@ public interface AuditMapper {
             where a.id = #{id}
             order by change.key
             """)
-    List<AuditFieldChangeRes> getFieldChanges(@Param("id") Long id);
+    List<AuditFieldChangeRes> getFieldChanges(Long id);
 
     /**
      * The whole row, for the actions where "what changed" is not the question.
@@ -149,7 +138,7 @@ public interface AuditMapper {
             from audit_logs a
             where a.id = #{id}
             """)
-    String getSnapshot(@Param("id") Long id);
+    String getSnapshot(Long id);
 
     /**
      * The tables that actually appear in the trail, for the screen's filter.

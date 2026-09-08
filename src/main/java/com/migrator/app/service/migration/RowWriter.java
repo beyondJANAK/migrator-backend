@@ -176,7 +176,12 @@ public class RowWriter {
         }
         String entity = column.getLookup().getSourceEntity();
         String hash = identityMapService.hash(List.of(String.valueOf(sourceValue)));
-        return identityMap.find(entity, hash).orElseThrow(() -> new RowValueException(
+        var found = identityMap.find(entity, hash);
+        if (found.isPresent()) return found.get();
+        var action = column.getLookup().getOnMissing();
+        if (action == com.migrator.app.enums.profile.LookupMissingAction.LEAVE_NULL) return null;
+        if (action == com.migrator.app.enums.profile.LookupMissingAction.USE_DEFAULT) return column.getLookup().getDefaultValue();
+        return found.orElseThrow(() -> new RowValueException(
                 MigrationErrorCategory.RELATIONSHIP,
                 "No " + entity + " with key \"" + sourceValue + "\" was written by this run.",
                 sourceValue));
@@ -198,8 +203,8 @@ public class RowWriter {
             if (value == null) {
                 value = row.entrySet().stream()
                         .filter(entry -> entry.getKey().equalsIgnoreCase(name))
-                        .map(Map.Entry::getValue)
                         .findFirst()
+                        .map(Map.Entry::getValue)
                         .orElse(null);
             }
             values.add(value == null ? null : String.valueOf(value));

@@ -17,6 +17,7 @@ import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,7 +43,8 @@ public class RbacSeeder implements CommandLineRunner {
 
     private static final String ADMIN_USERNAME = "admin";
     private static final String ADMIN_EMAIL = "admin@migrator.local";
-    private static final String ADMIN_DEFAULT_PASSWORD = "admin123";
+    @Value("${app.bootstrap-password}")
+    private String bootstrapPassword;
     private static final String ADMIN_ROLE_CODE = "ADMINISTRATOR";
     private static final String ADMIN_ROLE_NAME = "Administrator";
 
@@ -103,10 +105,12 @@ public class RbacSeeder implements CommandLineRunner {
 
     private User seedAdminUser() {
         return userRepository.findByUsername(ADMIN_USERNAME).orElseGet(() -> {
+            if (bootstrapPassword == null || bootstrapPassword.isBlank())
+                throw new IllegalStateException("Set APP_BOOTSTRAP_PASSWORD to create the initial administrator.");
             User admin = User.builder()
                     .username(ADMIN_USERNAME)
                     .email(ADMIN_EMAIL)
-                    .passwordHash(passwordEncoder.encode(ADMIN_DEFAULT_PASSWORD))
+                    .passwordHash(passwordEncoder.encode(bootstrapPassword))
                     .build();
             log.info("Seeded default admin user (username={}).", ADMIN_USERNAME);
             return userRepository.save(admin);

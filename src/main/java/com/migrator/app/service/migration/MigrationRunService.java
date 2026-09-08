@@ -43,6 +43,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Starting, watching and stopping migration runs (Project_Requirement.md §15).
@@ -62,16 +63,20 @@ public class MigrationRunService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
+    private final com.migrator.app.service.access.RunAccess runAccess;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository recordEventRepository;
     private final MigrationIdMapRepository idMapRepository;
     private final MigrationRunMapper runMapper;
     private final ProfileService profileService;
+    private final ExecutionPlanService executionPlans;
+    private final PreflightService preflightService;
     private final ProjectRepository projectRepository;
     private final DbConnectionRepository connectionRepository;
     private final EnvironmentRepository environmentRepository;
     private final MigrationOrchestrator orchestrator;
+    private final DestinationWriter destinationWriter;
     private final AuthenticatedUser authenticatedUser;
     private final String className = this.getClass().getName();
 
@@ -87,6 +92,7 @@ public class MigrationRunService {
     public Long startRun(Long projectId, Long profileId, StartRunReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
+        runAccess.lockProfile(profileId);
         MigrationProfile profile = profileService.requireProfile(projectId, profileId);
 
         if (profile.getStatus() != ProfileStatus.ACTIVE) {
@@ -122,19 +128,23 @@ public class MigrationRunService {
                     + ", which is marked production. Confirm the destination before starting.");
         }
 
+        var resolved = preflightService.resolve(projectId, profileId);
+        String plan = executionPlans.capture(resolved);
         MigrationRun run = runRepository.save(MigrationRun.builder()
+                .executionId(UUID.randomUUID().toString())
+                .mappingSnapshot(plan)
                 .projectId(projectId)
                 .profileId(profileId)
                 .profileName(profile.getName())
                 .profileVersion(profile.getVersion())
-                .status(MigrationStatus.PENDING)
+                .status(production ? MigrationStatus.AWAITING_APPROVAL : MigrationStatus.PENDING)
                 .triggerKind(RunTrigger.MANUAL)
                 .destinationProduction(production)
                 // Recorded on the run rather than read back from the environment later: whether
                 // this run was approved is a fact about the run, and reclassifying the environment
                 // afterwards must not rewrite its history in either direction.
-                .approvedBy(production ? authenticatedUser.getId() : null)
-                .approvedAt(production ? LocalDateTime.now() : null)
+                .approvedBy(null)
+                .approvedAt(null)
                 .sourceConnectionId(profile.getSourceConnectionId())
                 .sourceConnectionName(source == null ? null : source.getName())
                 .sourceEnvironmentName(
@@ -144,8 +154,24 @@ public class MigrationRunService {
                 .destinationEnvironmentName(environment == null ? null : environment.getName())
                 .build());
 
-        dispatchAfterCommit(run.getId());
+        if (!production) dispatchAfterCommit(run.getId());
         return run.getId();
+    }
+
+    @Transactional
+    public MigrationStatus approveRun(Long projectId, Long runId) {
+        MigrationRun run = runAccess.require(projectId, runId);
+        runAccess.lock(run);
+        if (run.getStatus() != MigrationStatus.AWAITING_APPROVAL)
+            throw new BadRequestException("This run is not awaiting approval.");
+        if (java.util.Objects.equals(run.getCreatedBy(), authenticatedUser.getId()))
+            throw new BadRequestException("A different authorized user must approve production runs.");
+        runAccess.writableDestination(run);
+        executionPlans.assertMatches(run, preflightService.resolve(projectId, run.getProfileId()));
+        run.setApprovedBy(authenticatedUser.getId()); run.setApprovedAt(LocalDateTime.now());
+        run.setStatus(MigrationStatus.PENDING); runRepository.save(run);
+        dispatchAfterCommit(runId);
+        return run.getStatus();
     }
 
     /**
@@ -159,12 +185,13 @@ public class MigrationRunService {
     public MigrationStatus pauseRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
+        runAccess.lock(runAccess.require(projectId, runId));
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canPause()) {
             throw new BadRequestException("This run is " + run.getStatus().getLabel().toLowerCase()
                     + " and cannot be paused.");
         }
-        run.setStatus(MigrationStatus.PAUSING);
+        run.setStatus(run.getStatus() == MigrationStatus.PENDING ? MigrationStatus.PAUSED : MigrationStatus.PAUSING);
         runRepository.save(run);
         return run.getStatus();
     }
@@ -180,14 +207,18 @@ public class MigrationRunService {
     public MigrationStatus resumeRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
+        runAccess.lock(runAccess.require(projectId, runId));
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canResume()) {
-            throw new BadRequestException("Only a paused run can be resumed; this one is "
+            throw new BadRequestException("Only a paused or failed run can be resumed; this one is "
                     + run.getStatus().getLabel().toLowerCase() + ".");
         }
         if (runRepository.countActiveByProfile(run.getProfileId()) > 0) {
             throw new BadRequestException("Another run of this profile is already in progress.");
         }
+        destinationWriter.assertExecutionWritable(run, runAccess.writableDestination(run));
+        executionPlans.assertMatches(run, preflightService.resolve(projectId, run.getProfileId()));
+        if (run.getRolledBackAt() != null) throw new BadRequestException("A rolled-back run cannot resume.");
         run.setStatus(MigrationStatus.PENDING);
         run.setErrorMessage(null);
         runRepository.save(run);
@@ -207,13 +238,14 @@ public class MigrationRunService {
     public MigrationStatus cancelRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
+        runAccess.lock(runAccess.require(projectId, runId));
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().canCancel()) {
             throw new BadRequestException("This run has already finished.");
         }
         // A paused run holds no thread, so nothing will ever notice a CANCELLING flag - it is
         // settled here instead of being left in a state that never resolves.
-        if (run.getStatus() == MigrationStatus.PAUSED) {
+        if (run.getStatus() == MigrationStatus.PAUSED || run.getStatus() == MigrationStatus.AWAITING_APPROVAL || run.getStatus() == MigrationStatus.PENDING) {
             run.setStatus(MigrationStatus.CANCELLED);
             run.setFinishedAt(LocalDateTime.now());
         } else {
@@ -258,6 +290,7 @@ public class MigrationRunService {
     public Boolean releaseIdentityMap(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
+        runAccess.lock(runAccess.require(projectId, runId));
         MigrationRun run = requireRun(projectId, runId);
         if (!run.getStatus().isTerminal()) {
             throw new BadRequestException("The identity map is in use while the run is "
@@ -326,7 +359,10 @@ public class MigrationRunService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                orchestrator.execute(runId);
+                try { orchestrator.execute(runId); }
+                catch (org.springframework.core.task.TaskRejectedException rejected) {
+                    runRepository.rejectedDispatch(runId);
+                }
             }
         });
     }
@@ -339,6 +375,7 @@ public class MigrationRunService {
      * to read what was migrated into its production database.</p>
      */
     private MigrationRun requireRun(Long projectId, Long runId) {
+        runAccess.require(projectId, runId);
         // Every run-scoped call comes through here.
         projectAccess.assertCanAccess(projectId);
         MigrationRun run = EntityLookupUtil.findByIdOrThrow(runRepository, runId, "Migration run");

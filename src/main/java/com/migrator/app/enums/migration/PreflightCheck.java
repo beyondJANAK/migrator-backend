@@ -28,6 +28,7 @@ public enum PreflightCheck {
     DESTINATION_COLUMN_MISSING("Destination column missing", MigrationErrorCategory.SCHEMA),
     JOINED_TABLE_MISSING("Joined source table missing", MigrationErrorCategory.SCHEMA),
     JOIN_COLUMN_MISSING("Join column missing", MigrationErrorCategory.SCHEMA),
+    EXECUTION_UNSUPPORTED("Configuration cannot be executed safely", MigrationErrorCategory.SCHEMA),
     NO_COLUMNS_MAPPED("Table has no columns mapped", MigrationErrorCategory.SCHEMA),
     /** A destination column that will not take a null and that nothing fills. */
     REQUIRED_COLUMN_UNMAPPED("Required column not filled", MigrationErrorCategory.SCHEMA),

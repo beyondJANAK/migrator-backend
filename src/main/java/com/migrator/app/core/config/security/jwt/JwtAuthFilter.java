@@ -33,25 +33,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
 
-            if (jwtService.isTokenBlacklisted(token)) {
+            try {
+                Authentication auth = jwtService.getAuthentication(token, request);
+                SecurityContextHolder.getContext().setAuthentication(auth);
+            } catch (RuntimeException e) {
+                SecurityContextHolder.clearContext();
                 response.setStatus(HttpStatus.UNAUTHORIZED.value());
                 response.setContentType("application/json");
-                response.getWriter().write("{\"success\":false,\"message\":\"Token has been revoked. Please login again.\"}");
+                response.getWriter().write("{\"success\":false,\"responseCode\":\"401\",\"message\":\"Session expired or revoked. Please log in again.\",\"data\":null}");
                 return;
-            }
-
-            if (jwtService.isTokenExpired(token)) {
-                response.sendError(HttpStatus.UNAUTHORIZED.value(), "Token is expired");
-                return;
-            }
-
-            try {
-                if (jwtService.isAccessToken(token)) {
-                    Authentication auth = jwtService.getAuthentication(token, request);
-                    SecurityContextHolder.getContext().setAuthentication(auth);
-                }
-            } catch (Exception e) {
-                log.debug("JWT validation failed: {}", e.getMessage());
             }
         }
 

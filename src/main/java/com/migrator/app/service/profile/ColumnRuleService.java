@@ -299,6 +299,8 @@ public class ColumnRuleService {
             throw new BadRequestException(
                     "Mapping for " + column + " looks up its value but has no lookup rule.");
         }
+        if (lookup.getOnMissing() == LookupMissingAction.SKIP_ROW || lookup.getOnMissing() == LookupMissingAction.CREATE_MISSING)
+            throw new BadRequestException("This lookup action is not executable yet. Choose fail, default or null.");
         if (lookup.getResolveVia().queriesDestination()) {
             requireValue(lookup.getLookupTable(), column, "a table to look the value up in");
             requireValue(lookup.getMatchColumn(), column, "a column to match the source value against");

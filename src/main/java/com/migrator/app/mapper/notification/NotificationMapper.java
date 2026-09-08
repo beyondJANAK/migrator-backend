@@ -58,11 +58,7 @@ public interface NotificationMapper {
                    or n.body ilike '%' || #{searchValue} || '%')
             order by n.id desc
             """)
-    Page<NotificationRes> getNotifications(@Param("userId") Long userId,
-                                           @Param("unreadOnly") boolean unreadOnly,
-                                           @Param("severity") String severity,
-                                           @Param("searchValue") String searchValue,
-                                           Page<NotificationRes> page);
+    Page<NotificationRes> getNotifications(Long userId, boolean unreadOnly, String severity, String searchValue, Page<NotificationRes> page);
 
     /**
      * The most recent few, for the bell's dropdown.
@@ -88,5 +84,5 @@ public interface NotificationMapper {
             order by n.id desc
             limit #{limit}
             """)
-    List<NotificationRes> getLatest(@Param("userId") Long userId, @Param("limit") int limit);
+    List<NotificationRes> getLatest(Long userId, int limit);
 }

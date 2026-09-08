@@ -202,6 +202,13 @@ public class QueryConsoleService {
         Long userId = authenticatedUser.getId();
         for (ParsedStatement statement : statements) {
             StatementKind kind = statement.kind();
+            if (kind == StatementKind.OTHER) {
+                for (com.migrator.app.enums.rbac.PermissionAction action : com.migrator.app.enums.rbac.PermissionAction.values()) {
+                    if (!permissionService.hasPermission(userId, ModuleCode.SQL_CONSOLE.code(), action)) {
+                        throw new AccessDeniedException("Unclassified or mixed SQL requires every console permission.");
+                    }
+                }
+            }
             // The module grant only. Reaching this project at all was settled before the request
             // got here, by ProjectAccess at the top of this service's entry points.
             if (!permissionService.hasPermission(userId, ModuleCode.SQL_CONSOLE.code(),
@@ -221,8 +228,17 @@ public class QueryConsoleService {
         boolean success = true;
 
         try (Connection jdbc = dynamicDataSourceService.borrow(connection)) {
+            try (Statement check = jdbc.createStatement(); ResultSet role = check.executeQuery(
+                    "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname=current_user")) {
+                if (!role.next() || role.getBoolean(1)) throw new BadRequestException("The SQL console requires a restricted database account without administrative privileges.");
+            }
             for (ParsedStatement statement : statements) {
+                // The database enforces the READ classification, including called functions and CTEs.
+                jdbc.setReadOnly(statement.kind() == StatementKind.READ || !connection.getAccessMode().allowsWrites());
+                jdbc.setAutoCommit(false);
                 StatementResultRes result = runOne(jdbc, statement, maxRows);
+                if (result.getError() == null) jdbc.commit(); else jdbc.rollback();
+                jdbc.setAutoCommit(true);
                 results.add(result);
                 history.add(toHistory(projectId, connection, result));
                 if (result.getError() != null) {

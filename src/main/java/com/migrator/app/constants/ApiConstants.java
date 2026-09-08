@@ -110,8 +110,7 @@ public class ApiConstants extends GlobalApiConstants {
      * its foreign keys through that run's identity map.
      */
     public static class FailedRecord {
-        public static final String FAILED_RECORDS_URL =
-                API_VERSION + "/projects/{projectId}/migrations/runs/{runId}/failed-records";
+        public static final String FAILED_RECORDS_URL = API_VERSION + "/projects/{projectId}/migrations/runs/{runId}/failed-records";
         public static final String SUMMARY = "/summary";
         public static final String RECORD = "/{recordId}";
         public static final String CORRECT = "/{recordId}/correct";

@@ -109,4 +109,18 @@ class SqlStatementAnalyzerTest {
 
         assertEquals(StatementKind.DELETE, statements.getFirst().kind());
     }
+
+    @org.junit.jupiter.api.Test
+    void refusesSessionEscapeAndClassifiesNestedWritesConservatively() {
+        var analyzer = new SqlStatementAnalyzer();
+        for (String sql : java.util.List.of("SET SESSION AUTHORIZATION admin", "SET LOCAL ROLE admin", "BEGIN READ WRITE", "COMMIT", "RESET ALL")) {
+            org.junit.jupiter.api.Assertions.assertTrue(analyzer.analyze(sql).getFirst().prohibited(), sql);
+        }
+        for (String sql : java.util.List.of("WITH x AS (DELETE FROM demo RETURNING *) SELECT * FROM x", "EXPLAIN ANALYZE DELETE FROM demo")) {
+            var statement=analyzer.analyze(sql).getFirst();
+            org.junit.jupiter.api.Assertions.assertEquals(com.migrator.app.enums.console.StatementKind.OTHER,statement.kind());
+            org.junit.jupiter.api.Assertions.assertTrue(statement.unguarded());
+        }
+        org.junit.jupiter.api.Assertions.assertEquals(com.migrator.app.enums.console.StatementKind.CREATE,analyzer.analyze("SELECT * INTO copied FROM demo").getFirst().kind());
+    }
 }

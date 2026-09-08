@@ -37,10 +37,5 @@ public interface QueryConsoleMapper {
               and (#{searchValue} = '' or h.statement_sql ilike '%' || #{searchValue} || '%')
             order by h.created_date desc, h.id desc
             """)
-    Page<QueryHistoryRes> getHistory(@Param("projectId") Long projectId,
-                                     @Param("userId") Long userId,
-                                     @Param("connectionId") Long connectionId,
-                                     @Param("failedOnly") boolean failedOnly,
-                                     @Param("searchValue") String searchValue,
-                                     Page<QueryHistoryRes> page);
+    Page<QueryHistoryRes> getHistory(Long projectId, Long userId, Long connectionId, boolean failedOnly, String searchValue, Page<QueryHistoryRes> page);
 }

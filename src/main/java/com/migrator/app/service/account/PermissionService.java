@@ -11,10 +11,14 @@ import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.rbac.UserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -82,11 +86,6 @@ public class PermissionService implements PermissionChecker {
         return holdsGrant(userId, moduleCode, action);
     }
 
-
-
-
-
-
     /** The wire/cache format shared with the frontend: {@code MODULE:ACTION}. */
     public static String permissionKey(String moduleCode, PermissionAction action) {
         return moduleCode + SEPARATOR + action.name();
@@ -151,10 +150,23 @@ public class PermissionService implements PermissionChecker {
     }
 
     private void deleteKeys(String pattern) {
-        Set<String> keys = redisTemplate.keys(pattern);
-        if (keys != null && !keys.isEmpty()) {
-            redisTemplate.delete(keys);
-        }
+        Runnable invalidate = () -> {
+            try (var cursor = redisTemplate.scan(ScanOptions.scanOptions()
+                    .match(pattern).count(500).build())) {
+                List<String> batch = new ArrayList<>();
+                while (cursor.hasNext()) {
+                    batch.add(cursor.next());
+                    if (batch.size() == 500) { redisTemplate.delete(batch); batch.clear(); }
+                }
+                if (!batch.isEmpty()) redisTemplate.delete(batch);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override public void afterCommit() { invalidate.run(); }
+                });
+        } else invalidate.run();
     }
 
     private String serialize(Set<String> permissions) {

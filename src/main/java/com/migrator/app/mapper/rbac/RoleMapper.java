@@ -29,5 +29,5 @@ public interface RoleMapper {
                                        or r.description ilike '%' || #{searchValue} || '%')
             order by r.is_system desc, r.name
             """)
-    Page<RoleRes> getRoles(@Param("searchValue") String searchValue, Page<RoleRes> page);
+    Page<RoleRes> getRoles(String searchValue, Page<RoleRes> page);
 }

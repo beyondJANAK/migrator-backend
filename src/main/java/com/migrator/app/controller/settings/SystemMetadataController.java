@@ -41,29 +41,36 @@ public class SystemMetadataController extends BaseController {
     /** The system's identity, logo included. Any signed-in user — the shell renders it. */
     @GetMapping
     public ResponseEntity<GlobalApiRes<?>> get() {
-        return ResponseEntity.ok(successResponse(
-                systemMetadataService.get(), Message.SUCCESS, "System metadata"));
+        return ResponseEntity.ok(
+                successResponse(
+                        systemMetadataService.get(),
+                        Message.SUCCESS, "System metadata"));
     }
 
     @PostMapping
     @RequiresPermission(module = ModuleCode.SETTINGS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> save(
-            @Valid @RequestBody GlobalApiReq<SystemMetadataReq> request) {
-        return ResponseEntity.ok(successResponse(
-                systemMetadataService.save(request.getData()), Message.SAVE, "System metadata"));
+    public ResponseEntity<GlobalApiRes<?>> save(@Valid @RequestBody GlobalApiReq<SystemMetadataReq> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        systemMetadataService.save(request.getData()),
+                        Message.SAVE, "System metadata"));
     }
 
     @PostMapping(value = ApiConstants.Settings.LOGO, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @RequiresPermission(module = ModuleCode.SETTINGS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> uploadLogo(@RequestPart("file") MultipartFile file) {
-        return ResponseEntity.ok(successResponse(
-                systemMetadataService.uploadLogo(file), Message.SAVE, "Logo"));
+        return ResponseEntity.ok(
+                successResponse(
+                        systemMetadataService.uploadLogo(file),
+                        Message.SAVE, "Logo"));
     }
 
     @DeleteMapping(ApiConstants.Settings.LOGO)
     @RequiresPermission(module = ModuleCode.SETTINGS, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> removeLogo() {
-        return ResponseEntity.ok(successResponse(
-                systemMetadataService.removeLogo(), Message.DELETED, "Logo"));
+        return ResponseEntity.ok(
+                successResponse(
+                        systemMetadataService.removeLogo(),
+                        Message.DELETED, "Logo"));
     }
 }

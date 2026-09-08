@@ -51,41 +51,41 @@ public class ReportController extends BaseController {
     /** §18 "Migration Summary" — what the run did, table by table. */
     @GetMapping(ApiConstants.Report.SUMMARY)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId,
-                                                   @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                reportService.migrationSummary(projectId, runId),
-                Message.SUCCESS, "Migration summary"));
+    public ResponseEntity<GlobalApiRes<?>> summary(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        reportService.migrationSummary(projectId, runId),
+                        Message.SUCCESS, "Migration summary"));
     }
 
     /** §18 "Failure Report" — grouped by category, because that is what somebody acts on. */
     @GetMapping(ApiConstants.Report.FAILURES)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> failures(@PathVariable Long projectId,
-                                                    @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                reportService.failureReport(projectId, runId),
-                Message.SUCCESS, "Failure report"));
+    public ResponseEntity<GlobalApiRes<?>> failures(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        reportService.failureReport(projectId, runId),
+                        Message.SUCCESS, "Failure report"));
     }
 
     /** §18 "Performance Report" — where the time went, table by table. */
     @GetMapping(ApiConstants.Report.PERFORMANCE)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> performance(@PathVariable Long projectId,
-                                                       @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                reportService.performanceReport(projectId, runId),
-                Message.SUCCESS, "Performance report"));
+    public ResponseEntity<GlobalApiRes<?>> performance(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        reportService.performanceReport(projectId, runId),
+                        Message.SUCCESS, "Performance report"));
     }
 
     /** §18 "Retry Report" — what was corrected and retried afterwards, and by whom. */
     @GetMapping(ApiConstants.Report.RETRIES)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> retries(@PathVariable Long projectId,
-                                                   @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                reportService.retryReport(projectId, runId),
-                Message.SUCCESS, "Retry report"));
+    public ResponseEntity<GlobalApiRes<?>> retries(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        reportService.retryReport(projectId, runId),
+                        Message.SUCCESS, "Retry report"));
     }
 
     /**
@@ -96,11 +96,11 @@ public class ReportController extends BaseController {
      */
     @GetMapping(ApiConstants.Report.RECONCILIATION)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> reconciliation(@PathVariable Long projectId,
-                                                          @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                reportService.reconciliation(projectId, runId),
-                Message.SUCCESS, "Reconciliation"));
+    public ResponseEntity<GlobalApiRes<?>> reconciliation(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        reportService.reconciliation(projectId, runId),
+                        Message.SUCCESS, "Reconciliation"));
     }
 
     /**
@@ -116,19 +116,14 @@ public class ReportController extends BaseController {
      */
     @GetMapping(ApiConstants.Report.EXPORT)
     @RequiresPermission(module = ModuleCode.REPORTS, action = PermissionAction.VIEW)
-    public ResponseEntity<Resource> export(@PathVariable Long projectId,
-                                           @PathVariable Long runId,
-                                           @RequestParam String type) {
+    public ResponseEntity<Resource> export(@PathVariable Long projectId, @PathVariable Long runId, @RequestParam String type) {
         ReportType reportType = parse(type);
         byte[] workbook = switch (reportType) {
-            case MIGRATION_SUMMARY ->
-                    excelExporter.migrationSummary(reportService.migrationSummary(projectId, runId));
+            case MIGRATION_SUMMARY -> excelExporter.migrationSummary(reportService.migrationSummary(projectId, runId));
             case FAILURE -> excelExporter.failureReport(reportService.failureReport(projectId, runId));
-            case PERFORMANCE ->
-                    excelExporter.performanceReport(reportService.performanceReport(projectId, runId));
+            case PERFORMANCE -> excelExporter.performanceReport(reportService.performanceReport(projectId, runId));
             case RETRY -> excelExporter.retryReport(reportService.retryReport(projectId, runId));
-            case RECONCILIATION ->
-                    excelExporter.reconciliation(reportService.reconciliation(projectId, runId));
+            case RECONCILIATION -> excelExporter.reconciliation(reportService.reconciliation(projectId, runId));
         };
 
         String filename = reportType.name().toLowerCase(Locale.ROOT).replace('_', '-')

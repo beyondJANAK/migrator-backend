@@ -168,6 +168,12 @@ public class PreflightService {
                         columnsByTable.getOrDefault(table.getId(), List.of()),
                         sourceColumns, destinationColumns, checks);
             }
+            for (TableMappingRes table : included) {
+                for (String problem : ExecutionCapabilities.issues(source, destination, table,
+                        sourceColumns, destinationColumns, columnsByTable.getOrDefault(table.getId(), List.of()))) {
+                    add(checks, PreflightCheck.EXECUTION_UNSUPPORTED, IssueSeverity.BLOCKER, table, problem);
+                }
+            }
             checkIdentity(included, columnsByTable, checks);
             order = checkOrder(included, columnsByTable, destination, destinationColumns, checks);
         }
@@ -202,7 +208,7 @@ public class PreflightService {
         // A dry run only reads, so neither of these stops one - but both stop the real run this
         // check exists to protect, and learning that after a ten-minute dry run helps nobody.
         if (!destination.getAccessMode().allowsWrites()) {
-            add(checks, PreflightCheck.DESTINATION_READ_ONLY, IssueSeverity.WARNING, null,
+            add(checks, PreflightCheck.DESTINATION_READ_ONLY, IssueSeverity.BLOCKER, null,
                     "The destination connection is read-only, so a real run could not write to it. "
                             + "A dry run is unaffected.");
         }

@@ -42,33 +42,40 @@ public class AuditController extends BaseController {
     /** POST for a read, like every paged list here: the filter set is larger than a query string. */
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @RequiresPermission(module = ModuleCode.AUDIT_LOGS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> list(
-            @Valid @RequestBody GlobalApiReq<AuditFilterReq> request) {
-        return ResponseEntity.ok(successResponse(
-                auditService.list(request.getData()), Message.SUCCESS, "Audit trail fetched"));
+    public ResponseEntity<GlobalApiRes<?>> list(@Valid @RequestBody GlobalApiReq<AuditFilterReq> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        auditService.list(request.getData()),
+                        Message.SUCCESS, "Audit trail fetched"));
     }
 
     /** One entry with its before-and-after. The expensive half, so it is its own request. */
     @GetMapping(ApiConstants.Audit.DETAIL)
     @RequiresPermission(module = ModuleCode.AUDIT_LOGS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> detail(@PathVariable Long id) {
-        return ResponseEntity.ok(successResponse(
-                auditService.detail(id), Message.SUCCESS, "Audit entry fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        auditService.detail(id),
+                        Message.SUCCESS, "Audit entry fetched"));
     }
 
     /** The tables that appear in the trail, for the screen's filter. */
     @GetMapping(ApiConstants.Audit.TABLES)
     @RequiresPermission(module = ModuleCode.AUDIT_LOGS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> tables() {
-        return ResponseEntity.ok(successResponse(
-                auditService.auditedTables(), Message.SUCCESS, "Tables fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        auditService.auditedTables(),
+                        Message.SUCCESS, "Tables fetched"));
     }
 
     /** Everybody who appears in it, busiest first. */
     @GetMapping(ApiConstants.Audit.ACTORS)
     @RequiresPermission(module = ModuleCode.AUDIT_LOGS, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> actors() {
-        return ResponseEntity.ok(successResponse(
-                auditService.actors(), Message.SUCCESS, "Actors fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        auditService.actors(),
+                        Message.SUCCESS, "Actors fetched"));
     }
 }

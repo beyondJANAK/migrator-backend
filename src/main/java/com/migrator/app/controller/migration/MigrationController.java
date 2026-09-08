@@ -27,6 +27,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
+
 /**
  * Checking a migration before running one (Project_Requirement.md §14, platform review §20, §26).
  *
@@ -54,8 +56,7 @@ public class MigrationController extends BaseController {
     /** Can this profile run right now - connections, schema, types, ordering, identity. */
     @GetMapping(ApiConstants.Migration.PREFLIGHT)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> preflight(@PathVariable Long projectId,
-                                                     @PathVariable Long profileId) {
+    public ResponseEntity<GlobalApiRes<?>> preflight(@PathVariable Long projectId, @PathVariable Long profileId) {
         return ResponseEntity.ok(
                 successResponse(
                         preflightService.check(projectId, profileId),
@@ -69,11 +70,18 @@ public class MigrationController extends BaseController {
      * an action someone takes rather than a page they land on. A GET that dials two external
      * databases and reads thousands of rows is a GET a browser or proxy may retry.</p>
      */
+    @PostMapping("/runs/{runId}/approve")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> approve(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        runService.approveRun(projectId, runId),
+                        Message.SUCCESS, "Run approved"));
+    }
+
     @PostMapping(ApiConstants.Migration.DRY_RUN)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
-    public ResponseEntity<GlobalApiRes<?>> dryRun(@PathVariable Long projectId,
-                                                  @PathVariable Long profileId,
-                                                  @Valid @RequestBody GlobalApiReq<DryRunReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> dryRun(@PathVariable Long projectId, @PathVariable Long profileId, @Valid @RequestBody GlobalApiReq<DryRunReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         dryRunService.run(projectId, profileId, request.getData()),
@@ -92,9 +100,7 @@ public class MigrationController extends BaseController {
      */
     @PostMapping(ApiConstants.Migration.START)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
-    public ResponseEntity<GlobalApiRes<?>> startRun(@PathVariable Long projectId,
-                                                    @PathVariable Long profileId,
-                                                    @Valid @RequestBody GlobalApiReq<StartRunReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> startRun(@PathVariable Long projectId, @PathVariable Long profileId, @Valid @RequestBody GlobalApiReq<StartRunReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.startRun(projectId, profileId, request.getData()),
@@ -103,8 +109,7 @@ public class MigrationController extends BaseController {
 
     @PostMapping(ApiConstants.Migration.RUNS + GlobalApiConstants.Generic.PAGE)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> listRuns(@PathVariable Long projectId,
-                                                    @Valid @RequestBody GlobalApiReq<RunFilterReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> listRuns(@PathVariable Long projectId, @Valid @RequestBody GlobalApiReq<RunFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.listRuns(projectId, request.getData()),
@@ -113,8 +118,7 @@ public class MigrationController extends BaseController {
 
     @GetMapping(ApiConstants.Migration.RUN)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> getRun(@PathVariable Long projectId,
-                                                  @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> getRun(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.getRun(projectId, runId),
@@ -127,8 +131,7 @@ public class MigrationController extends BaseController {
      */
     @PostMapping(ApiConstants.Migration.PAUSE)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> pauseRun(@PathVariable Long projectId,
-                                                    @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> pauseRun(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.pauseRun(projectId, runId),
@@ -138,8 +141,7 @@ public class MigrationController extends BaseController {
     /** §15 "Resume" - continues from the checkpoint, so it starts writing again: CREATE. */
     @PostMapping(ApiConstants.Migration.RESUME)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
-    public ResponseEntity<GlobalApiRes<?>> resumeRun(@PathVariable Long projectId,
-                                                     @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> resumeRun(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.resumeRun(projectId, runId),
@@ -149,8 +151,7 @@ public class MigrationController extends BaseController {
     /** §15 "Cancel". Stops the run; it does not undo what has already been written. */
     @PostMapping(ApiConstants.Migration.CANCEL)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> cancelRun(@PathVariable Long projectId,
-                                                     @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> cancelRun(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.cancelRun(projectId, runId),
@@ -163,8 +164,7 @@ public class MigrationController extends BaseController {
      */
     @PostMapping(ApiConstants.Migration.RELEASE_ID_MAP)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.DELETE)
-    public ResponseEntity<GlobalApiRes<?>> releaseIdentityMap(@PathVariable Long projectId,
-                                                              @PathVariable Long runId) {
+    public ResponseEntity<GlobalApiRes<?>> releaseIdentityMap(@PathVariable Long projectId, @PathVariable Long runId) {
         return ResponseEntity.ok(
                 successResponse(
                         runService.releaseIdentityMap(projectId, runId),
@@ -174,10 +174,7 @@ public class MigrationController extends BaseController {
     /** §26 - a few real rows through one table mapping, before and after. */
     @PostMapping(ApiConstants.Migration.PREVIEW)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
-    public ResponseEntity<GlobalApiRes<?>> preview(@PathVariable Long projectId,
-                                                   @PathVariable Long profileId,
-                                                   @PathVariable Long tableMappingId,
-                                                   @Valid @RequestBody GlobalApiReq<MappingPreviewReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> preview(@PathVariable Long projectId, @PathVariable Long profileId, @PathVariable Long tableMappingId, @Valid @RequestBody GlobalApiReq<MappingPreviewReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         dryRunService.preview(projectId, profileId, tableMappingId, request.getData()),
@@ -195,10 +192,11 @@ public class MigrationController extends BaseController {
      */
     @GetMapping(ApiConstants.Migration.ROLLBACK_PREVIEW)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> rollbackPreview(@PathVariable Long projectId,
-                                                           @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                rollbackService.preview(projectId, runId), Message.SUCCESS, "Rollback preview"));
+    public ResponseEntity<GlobalApiRes<?>> rollbackPreview(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        rollbackService.preview(projectId, runId),
+                        Message.SUCCESS, "Rollback preview"));
     }
 
     /**
@@ -215,9 +213,10 @@ public class MigrationController extends BaseController {
      */
     @PostMapping(ApiConstants.Migration.ROLLBACK)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.DELETE)
-    public ResponseEntity<GlobalApiRes<?>> rollback(@PathVariable Long projectId,
-                                                    @PathVariable Long runId) {
-        return ResponseEntity.ok(successResponse(
-                rollbackService.rollback(projectId, runId), Message.SUCCESS, "Rollback finished"));
+    public ResponseEntity<GlobalApiRes<?>> rollback(@PathVariable Long projectId, @PathVariable Long runId, @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(
+                successResponse(
+                        rollbackService.rollback(projectId, runId, body.get("confirmation")),
+                        Message.SUCCESS, "Rollback finished"));
     }
 }

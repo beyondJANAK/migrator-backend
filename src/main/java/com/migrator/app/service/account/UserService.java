@@ -96,6 +96,7 @@ public class UserService {
         assertNotSelf(id, "deactivate your own account");
         User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
         user.setActive(!user.isActive());
+        user.setSessionVersion(user.getSessionVersion() + 1);
         userRepository.save(user);
         return user.getId();
     }
@@ -118,6 +119,7 @@ public class UserService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, req.getUserId(), "User");
         user.setPasswordHash(passwordEncoder.encode(req.getNewPassword()));
+        user.setSessionVersion(user.getSessionVersion() + 1);
         userRepository.save(user);
         return user.getId();
     }

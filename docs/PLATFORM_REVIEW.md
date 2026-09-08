@@ -1,5 +1,8 @@
 # Platform review — response and disposition
 
+> Current implementation: [IMPLEMENTATION_GUIDE.md](../../IMPLEMENTATION_GUIDE.md) supersedes earlier atomicity, recovery, key-strategy and deferred-execution claims in this document.
+
+
 A review of the platform raised 41 points about the migration engine, the mapping model and the
 safety of the built surfaces. This file records what each one means for this codebase: what was
 already true, what changed because of it, and what it binds a future slice to.

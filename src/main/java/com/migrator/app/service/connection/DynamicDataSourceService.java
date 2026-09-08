@@ -186,14 +186,23 @@ public class DynamicDataSourceService {
      * socket.</p>
      */
     public Connection borrow(DbConnection connection) throws SQLException {
-        return dataSource(connection).getConnection();
+        // Console sessions are never pooled: SQL can change role, settings and temporary objects.
+        Properties properties = new Properties();
+        properties.setProperty("user", connection.getUsername());
+        properties.setProperty("password", credentialEncryptionUtil.decrypt(connection.getPasswordEncrypted()));
+        properties.setProperty("connectTimeout", "10");
+        properties.setProperty("socketTimeout", "35");
+        if (connection.isSslEnabled()) properties.setProperty("sslmode", "require");
+        Connection jdbc = DriverManager.getConnection(jdbcUrl(connection.getHost(),connection.getPort(),connection.getDatabaseName()), properties);
+        jdbc.setSchema(schemaOf(connection));
+        return jdbc;
     }
 
     /**
      * Drops a connection's pool. Must be called whenever the row is edited, disabled or deleted -
      * otherwise a revoked credential keeps working for as long as the pool stays warm.
      */
-    public void evict(Long connectionId) {
+    public synchronized void evict(Long connectionId) {
         HikariDataSource pool = pools.remove(connectionId);
         if (pool != null) {
             pool.close();
@@ -205,7 +214,10 @@ public class DynamicDataSourceService {
         pools.keySet().forEach(this::evict);
     }
 
-    private DataSource dataSource(DbConnection connection) {
+    private synchronized DataSource dataSource(DbConnection connection) {
+        // Reject excess distinct pools instead of closing a datasource still retained by a run.
+        if (!pools.containsKey(connection.getId()) && pools.size() >= 64)
+            throw new IllegalStateException("The connection pool limit (64 databases) has been reached. Close unused connections before retrying.");
         return pools.computeIfAbsent(connection.getId(), id -> {
             HikariConfig config = new HikariConfig();
             config.setPoolName("migrator-conn-" + id);

@@ -154,6 +154,9 @@ public class ProfileService {
         profile.setExcelSourceId(
                 req.getSourceKind().isDatabase() ? null : req.getExcelSourceId());
         profile.setDestinationConnectionId(req.getDestinationConnectionId());
+        if (req.getKeyStrategy() == com.migrator.app.enums.profile.KeyStrategy.DETERMINISTIC_UUID
+                || req.getKeyStrategy() == com.migrator.app.enums.profile.KeyStrategy.FROM_SOURCE_COLUMN)
+            throw new BadRequestException("This key strategy is not executable yet.");
         profile.setKeyStrategy(req.getKeyStrategy());
         profile.setBatchSize(req.getBatchSize());
         profile.setMaxRetries(req.getMaxRetries());
@@ -485,10 +488,9 @@ public class ProfileService {
      * <p>Only the engine may call this, and only for a run whose start was already authorised.</p>
      */
     public MigrationProfile loadProfile(Long projectId, Long id) {
-        projectAccess.assertCanAccess(projectId);
-        // Every profile-scoped call arrives through here, so this is where the project in the URL
-        // stops being editable into somebody else's.
-        projectAccess.assertCanAccess(projectId);
+        // This low-level loader is also used by the asynchronous migration executor. It must not
+        // touch request-scoped authentication; callers handling HTTP requests use requireProfile()
+        // first, while the executor has already stored and verified access on the run.
         MigrationProfile profile = EntityLookupUtil.findByIdOrThrow(profileRepository, id, "Migration profile");
         if (!profile.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Migration profile not found.");

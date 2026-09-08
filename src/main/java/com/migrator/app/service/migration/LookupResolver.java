@@ -123,7 +123,9 @@ public class LookupResolver {
         private Object query(LookupRuleRes rule, Object sourceValue) {
             String key = cacheKey(rule);
             Map<Object, Object> cache = rule.isCacheResults()
-                    ? caches.computeIfAbsent(key, ignored -> new HashMap<>())
+                    ? caches.computeIfAbsent(key, ignored -> new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                        @Override protected boolean removeEldestEntry(Map.Entry<Object,Object> entry) { return size() > 2000; }
+                    })
                     : null;
             if (cache != null && cache.containsKey(sourceValue)) {
                 return cache.get(sourceValue);

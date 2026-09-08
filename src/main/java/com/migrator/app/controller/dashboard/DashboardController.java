@@ -45,7 +45,9 @@ public class DashboardController extends BaseController {
     @GetMapping
     @RequiresPermission(module = ModuleCode.DASHBOARD, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> summary(@RequestParam(required = false) Integer days) {
-        return ResponseEntity.ok(successResponse(
-                dashboardService.summary(days), Message.SUCCESS, "Dashboard fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        dashboardService.summary(days),
+                        Message.SUCCESS, "Dashboard fetched"));
     }
 }

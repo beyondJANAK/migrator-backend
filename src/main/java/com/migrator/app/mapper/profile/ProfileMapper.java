@@ -83,13 +83,7 @@ public interface ProfileMapper {
                                            or pm.environment_id = dc.environment_id)))))
             order by p.name
             """)
-    Page<ProfileRes> getProfiles(@Param("projectId") Long projectId,
-                                 @Param("status") String status,
-                                 @Param("connectionId") Long connectionId,
-                                 @Param("searchValue") String searchValue,
-                                 @Param("userId") Long userId,
-                                 @Param("seesAll") boolean seesAll,
-                                 Page<ProfileRes> page);
+    Page<ProfileRes> getProfiles(Long projectId, String status, Long connectionId, String searchValue, Long userId, boolean seesAll, Page<ProfileRes> page);
 
     /** Runnable profiles, for the migration launcher in slice 7/8. Draft and retired ones are out. */
     @Select("""
@@ -100,5 +94,5 @@ public interface ProfileMapper {
               and p.status = 'ACTIVE'
             order by p.name
             """)
-    List<DropdownRes> getProfileOptions(@Param("projectId") Long projectId);
+    List<DropdownRes> getProfileOptions(Long projectId);
 }

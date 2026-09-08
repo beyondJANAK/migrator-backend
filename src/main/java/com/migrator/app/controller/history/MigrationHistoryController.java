@@ -46,8 +46,7 @@ public class MigrationHistoryController extends BaseController {
      */
     @PostMapping(GlobalApiConstants.Generic.PAGE)
     @RequiresPermission(module = ModuleCode.MIGRATION_HISTORY, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> list(
-            @Valid @RequestBody GlobalApiReq<HistoryFilterReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> list(@Valid @RequestBody GlobalApiReq<HistoryFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         historyService.list(request.getData()),
@@ -57,8 +56,7 @@ public class MigrationHistoryController extends BaseController {
     /** Totals over everything the filters match — not over the page being shown. */
     @PostMapping(ApiConstants.History.STATS)
     @RequiresPermission(module = ModuleCode.MIGRATION_HISTORY, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> stats(
-            @Valid @RequestBody GlobalApiReq<HistoryFilterReq> request) {
+    public ResponseEntity<GlobalApiRes<?>> stats(@Valid @RequestBody GlobalApiReq<HistoryFilterReq> request) {
         return ResponseEntity.ok(
                 successResponse(
                         historyService.stats(request.getData()),
@@ -83,8 +81,7 @@ public class MigrationHistoryController extends BaseController {
      */
     @GetMapping(ApiConstants.History.PROFILES)
     @RequiresPermission(module = ModuleCode.MIGRATION_HISTORY, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> profiles(
-            @RequestParam(required = false) Long projectId) {
+    public ResponseEntity<GlobalApiRes<?>> profiles(@RequestParam(required = false) Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
                         historyService.profilesWithHistory(projectId),

@@ -42,7 +42,7 @@ public interface ReportMapper {
             group by f.error_category
             order by count(*) desc
             """)
-    List<FailureReportRes.CategoryCountRes> failuresByCategory(@Param("runId") Long runId);
+    List<FailureReportRes.CategoryCountRes> failuresByCategory(Long runId);
 
     /**
      * Failure counts by destination table.
@@ -60,7 +60,7 @@ public interface ReportMapper {
             group by f.destination_table
             order by count(*) desc
             """)
-    List<FailureReportRes.TableCountRes> failuresByTable(@Param("runId") Long runId);
+    List<FailureReportRes.TableCountRes> failuresByTable(Long runId);
 
     /**
      * The distinct failures, most frequent first, each with one real example.
@@ -83,8 +83,7 @@ public interface ReportMapper {
             order by count(*) desc
             limit #{limit}
             """)
-    List<FailureReportRes.FailureDetailRes> failureDetails(@Param("runId") Long runId,
-                                                           @Param("limit") int limit);
+    List<FailureReportRes.FailureDetailRes> failureDetails(Long runId, int limit);
 
     /** The failed queue's shape: totals by status and kind, in one round trip. */
     @Select("""
@@ -99,7 +98,7 @@ public interface ReportMapper {
             from migration_failed_records f
             where f.run_id = #{runId} and f.is_active = true
             """)
-    FailureReportRes.FailureTotalsRes failureTotals(@Param("runId") Long runId);
+    FailureReportRes.FailureTotalsRes failureTotals(Long runId);
 
     /**
      * Who did what in the failed queue, from the append-only history (§18 "Retry Report").
@@ -120,7 +119,7 @@ public interface ReportMapper {
             group by coalesce(u.username, 'unknown')
             order by count(*) desc
             """)
-    List<RetryReportRes.ActorRes> retryActors(@Param("runId") Long runId);
+    List<RetryReportRes.ActorRes> retryActors(Long runId);
 
     /** What was abandoned and why - the reasons given at the time, grouped. */
     @Select("""
@@ -133,5 +132,5 @@ public interface ReportMapper {
             group by f.discard_reason, f.destination_table
             order by count(*) desc
             """)
-    List<RetryReportRes.DiscardRes> discards(@Param("runId") Long runId);
+    List<RetryReportRes.DiscardRes> discards(Long runId);
 }

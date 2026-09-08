@@ -47,7 +47,9 @@ public class RowTransformer {
      * Parsed expressions, keyed by their text. A pipeline runs per row, and re-parsing the same
      * expression a million times would cost more than everything else here put together.
      */
-    private final Map<String, Expression> expressions = new ConcurrentHashMap<>();
+    private final Map<String, Expression> expressions = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(128, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String,Expression> entry) { return size() > 1000; }
+    });
 
     private static final Set<String> DEFAULT_TRUE_VALUES =
             Set.of("true", "t", "yes", "y", "1", "on");

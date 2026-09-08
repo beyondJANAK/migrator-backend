@@ -51,17 +51,19 @@ public class NotificationController extends BaseController {
      */
     @GetMapping(ApiConstants.Notification.SUMMARY)
     public ResponseEntity<GlobalApiRes<?>> summary() {
-        return ResponseEntity.ok(successResponse(
-                notificationService.summary(), Message.SUCCESS, "Notifications fetched"));
+        return ResponseEntity.ok(
+                successResponse(
+                        notificationService.summary(),
+                        Message.SUCCESS, "Notifications fetched"));
     }
 
     /** The full list. POST like every other paged list in the application. */
     @PostMapping(GlobalApiConstants.Generic.PAGE)
-    public ResponseEntity<GlobalApiRes<?>> list(
-            @Valid @RequestBody GlobalApiReq<NotificationFilterReq> request) {
-        return ResponseEntity.ok(successResponse(
-                notificationService.list(request.getData()), Message.SUCCESS,
-                "Notifications fetched"));
+    public ResponseEntity<GlobalApiRes<?>> list(@Valid @RequestBody GlobalApiReq<NotificationFilterReq> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        notificationService.list(request.getData()),
+                        Message.SUCCESS, "Notifications fetched"));
     }
 
     /**
@@ -71,22 +73,28 @@ public class NotificationController extends BaseController {
      * and eight requests to say "I looked at the dropdown" is eight round trips for one gesture.</p>
      */
     @PostMapping(ApiConstants.Notification.READ)
-    public ResponseEntity<GlobalApiRes<?>> markRead(
-            @RequestBody GlobalApiReq<List<Long>> request) {
-        return ResponseEntity.ok(successResponse(
-                notificationService.markRead(request.getData()), Message.SUCCESS, "Marked as read"));
+    public ResponseEntity<GlobalApiRes<?>> markRead(@RequestBody GlobalApiReq<List<Long>> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        notificationService.markRead(request.getData()),
+                        Message.SUCCESS, "Marked as read"));
     }
 
     @PostMapping(ApiConstants.Notification.READ_ALL)
     public ResponseEntity<GlobalApiRes<?>> markAllRead() {
-        return ResponseEntity.ok(successResponse(
-                notificationService.markAllRead(), Message.SUCCESS, "All marked as read"));
+        return ResponseEntity.ok(
+                successResponse(
+                        notificationService.markAllRead(),
+                        Message.SUCCESS, "All marked as read"));
     }
 
     /** Dismisses one — the soft delete, so the record that the user was told survives. */
     @PostMapping(ApiConstants.Notification.DISMISS)
     public ResponseEntity<GlobalApiRes<?>> dismiss(@PathVariable Long id) {
         notificationService.dismiss(id);
-        return ResponseEntity.ok(successResponse(null, Message.SUCCESS, "Dismissed"));
+        return ResponseEntity.ok(
+                successResponse(
+                        null,
+                        Message.SUCCESS, "Dismissed"));
     }
 }

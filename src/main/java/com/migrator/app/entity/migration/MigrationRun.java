@@ -12,6 +12,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -36,15 +37,22 @@ import java.time.LocalDateTime;
 @Getter
 @Setter
 @Builder
+@org.hibernate.annotations.DynamicUpdate
 @Entity
 @Table(name = "migration_runs")
 @AllArgsConstructor
 @NoArgsConstructor
 public class MigrationRun extends AuditActiveEntity {
 
+    @Column(name = "execution_id", length = 36)
+    private String executionId;
+
+    @Version
+    @Column(name = "lock_version", nullable = false, columnDefinition = "bigint default 0")
+    private long lockVersion;
+
     @Id
-    @SequenceGenerator(name = "migration_run_seq_gen", sequenceName = "migration_run_seq",
-            allocationSize = 1)
+    @SequenceGenerator(name = "migration_run_seq_gen", sequenceName = "migration_run_seq", allocationSize = 1)
     @GeneratedValue(generator = "migration_run_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 

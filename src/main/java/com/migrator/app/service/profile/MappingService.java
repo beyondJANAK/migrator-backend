@@ -457,6 +457,8 @@ public class MappingService {
         KeyStrategy strategy = row.getKeyStrategy() == null
                 ? profile.getKeyStrategy() : row.getKeyStrategy();
 
+        if (strategy == KeyStrategy.FROM_SOURCE_COLUMN || strategy == KeyStrategy.DETERMINISTIC_UUID)
+            throw new BadRequestException("This key strategy is not executable yet. Choose destination-generated or explicitly mapped source keys.");
         if (strategy == KeyStrategy.FROM_SOURCE_COLUMN && isBlank(row.getKeySourceColumn())) {
             throw new BadRequestException(row.getSourceTable()
                     + " takes its key from a source column but does not say which one.");

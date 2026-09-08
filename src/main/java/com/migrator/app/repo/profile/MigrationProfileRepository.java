@@ -11,6 +11,9 @@ import java.util.Optional;
 @Repository
 public interface MigrationProfileRepository extends GenericRepo<MigrationProfile, Long> {
 
+    @Query(value = "select * from migration_profiles where id = ?1 and is_active = true for update", nativeQuery = true)
+    Optional<MigrationProfile> lockById(Long id);
+
     /**
      * Codes are unique per project. Deliberately reaches soft-deleted rows too - the unique
      * constraint covers them, so a reused code would otherwise fail at the database instead of
