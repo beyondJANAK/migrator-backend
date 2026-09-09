@@ -2,6 +2,7 @@ package com.migrator.app.service.migration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.migrator.app.core.exception.BadRequestException;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.res.rollback.RollbackIssueRes;
 import com.migrator.app.dto.res.rollback.RollbackPreviewRes;
 import com.migrator.app.dto.res.rollback.RollbackResultRes;
@@ -25,6 +26,8 @@ import java.util.Set;
 @Service
 @RequiredArgsConstructor
 public class RollbackService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final MigrationRunRepository runs;
     private final RunAccess access;
     private final ProjectAccess projects;
@@ -56,14 +59,18 @@ public class RollbackService {
             String mode=table.path("writeMode").asText();
             if (!Set.of("INSERT","INSERT_WITH_IDS").contains(mode)) issues.add(issue("WRITE_MODE_MAY_HAVE_MATCHED", "Rollback only supports insert-only runs."));
             long count=ledger.count(run.getExecutionId(),table.path("tableMappingId").asLong());
-            tables.add(RollbackTableRes.builder().destinationTable(label(table)).rows(count).deleteOrder(tables.size()).cleared(count==0).build());
+            tables.add(new RollbackTableRes(label(table), count, tables.size(), count==0));
             total+=count;
         }
-        return RollbackPreviewRes.builder().runId(run.getId()).profileName(run.getProfileName())
-            .destinationConnectionName(run.getDestinationConnectionName()).destinationEnvironmentName(run.getDestinationEnvironmentName())
-            .destinationProduction(run.isDestinationProduction()).runChain(List.of(run.getId()))
-            .alreadyRolledBack(run.getRolledBackAt()!=null).issues(issues).tables(tables).totalRows(total)
-            .eligible(issues.isEmpty() && (total>0 || ledger.rollbackStarted(run.getExecutionId()))).build();
+        RollbackPreviewRes mappedRollbackPreviewRes = nullAwareBeanUtils.copy(run, RollbackPreviewRes::new);
+        mappedRollbackPreviewRes.setRunId(run.getId());
+        mappedRollbackPreviewRes.setRunChain(List.of(run.getId()));
+        mappedRollbackPreviewRes.setAlreadyRolledBack(run.getRolledBackAt()!=null);
+        mappedRollbackPreviewRes.setIssues(issues);
+        mappedRollbackPreviewRes.setTables(tables);
+        mappedRollbackPreviewRes.setTotalRows(total);
+        mappedRollbackPreviewRes.setEligible(issues.isEmpty() && (total>0 || ledger.rollbackStarted(run.getExecutionId())));
+        return mappedRollbackPreviewRes;
     }
     @Transactional
     public RollbackResultRes rollback(Long projectId, Long runId, String confirmation) {
@@ -87,8 +94,7 @@ public class RollbackService {
             run.setRolledBackAt(LocalDateTime.now()); run.setRolledBackBy(projects.userId());
             run.setRolledBackRows(ledger.totalDeleted(run.getExecutionId())); runs.save(run);
         }
-        return RollbackResultRes.builder().runId(runId).complete(stopped==null).deletedRows(deleted)
-            .tablesCleared(cleared).tables(preview.getTables()).stoppedAtTable(stopped).error(error).build();
+        return new RollbackResultRes(runId, stopped==null, deleted, cleared, preview.getTables(), stopped, error);
     }
     private static String label(JsonNode table) { return table.path("destinationSchema").asText()+"."+table.path("destinationTable").asText(); }
     private static RollbackIssueRes issue(String code,String message) { return RollbackIssueRes.builder().code(code).message(message).build(); }

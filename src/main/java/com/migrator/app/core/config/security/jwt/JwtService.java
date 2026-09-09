@@ -8,6 +8,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
+import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -15,8 +16,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.SecretKey;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
@@ -57,7 +58,7 @@ public class JwtService {
     public void init() {
         accessKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(secretKey));
         refreshKey = Keys.hmacShaKeyFor(Base64.getDecoder().decode(secretRefreshKey));
-        if (java.util.Arrays.equals(accessKey.getEncoded(), refreshKey.getEncoded())) {
+        if (Arrays.equals(accessKey.getEncoded(), refreshKey.getEncoded())) {
             throw new IllegalStateException("Access and refresh signing keys must be different.");
         }
     }

@@ -11,12 +11,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The bootstrap endpoint the frontend calls to learn what the current user may see and do.
- *
- * <p>Ungated on purpose: any authenticated user may ask what their own permissions are, and the
- * answer is built from their own grants and memberships, so it can only ever describe them.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Init.INIT_URL)

@@ -23,23 +23,6 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
-/**
- * Checks one column's transformed value against its rules (Project_Requirement.md §13).
- *
- * <p>Runs on the value <b>after</b> the transformations, which is the thing most often
- * misunderstood about it: a rule that looks broken is usually a transformation doing its job. The
- * order is fixed - resolve, transform, validate - and stating it here as well as in the editor is
- * cheaper than the confusion.</p>
- *
- * <p>Every failure comes back as a finding rather than an exception, because a row can break
- * several rules and reporting only the first would mean fixing a column three times to discover
- * three problems. Severity is the profile's own: an ERROR rule fails the row, a WARNING is worth
- * reading and does not stop anything.</p>
- *
- * <p>Two of §13's rule types - UNIQUE and FOREIGN KEY - assert something about the destination
- * rather than about the value, so they need a query per row. Those are handled by the caller, which
- * owns the destination connection; this class reports them as unchecked rather than pretending.</p>
- */
 @Component
 @RequiredArgsConstructor
 public class RowValidator {
@@ -61,7 +44,9 @@ public class RowValidator {
             }
             String failure = check(value, rule, mapping);
             if (failure != null) {
-                findings.add(new Finding(categoryOf(rule.getRuleType()), severityOf(rule),
+                findings.add(new Finding(
+                        categoryOf(rule.getRuleType()),
+                        severityOf(rule),
                         rule.getMessage() == null || rule.getMessage().isBlank()
                                 ? failure : rule.getMessage(),
                         value));
@@ -70,11 +55,6 @@ public class RowValidator {
         return findings;
     }
 
-    /**
-     * The destination's own not-null constraint, which is not one of §13's rules and is worth more
-     * than all of them: a null landing in a NOT NULL column fails the row at the database, and
-     * finding that during a dry run rather than mid-run is the entire point of the exercise.
-     */
     public Finding checkNotNull(Object value, ColumnMappingRes mapping) {
         if (value != null || mapping.isDestinationNullable()) {
             return null;
@@ -83,8 +63,11 @@ public class RowValidator {
         if (mapping.isDestinationPrimaryKey()) {
             return null;
         }
-        return new Finding(MigrationErrorCategory.CONSTRAINT, IssueSeverity.BLOCKER,
-                mapping.getDestinationColumn() + " will not accept a null.", null);
+        return new Finding(
+                MigrationErrorCategory.CONSTRAINT,
+                IssueSeverity.BLOCKER,
+                mapping.getDestinationColumn() + " will not accept a null.",
+                null);
     }
 
     /** Returns the message when the rule is broken, or null when it is satisfied. */
@@ -127,8 +110,6 @@ public class RowValidator {
     public boolean readsDestination(ValidationRuleType type) {
         return type.readsDestination();
     }
-
-    // --- individual rules ----------------------------------------------------------------------
 
     private String numeric(String text, ValidationRuleRes rule) {
         BigDecimal number = toNumber(text);
@@ -222,12 +203,6 @@ public class RowValidator {
                 : "Not one of " + String.join(", ", allowed) + ".";
     }
 
-    /**
-     * §13 "Data type" - whether the value could actually land in the destination column.
-     *
-     * <p>A value that is already typed has been produced by a parsing transformation and is taken
-     * at its word; only text is tested, which is the case this rule exists for.</p>
-     */
     private boolean matchesDestinationType(Object value, ColumnMappingRes mapping) {
         if (!(value instanceof String text)) {
             return true;
@@ -259,8 +234,6 @@ public class RowValidator {
         // far more than a name comparison predicts, and guessing here would fail valid rows.
         return typeCompatibility.isCompatible("text", type);
     }
-
-    // --- helpers -------------------------------------------------------------------------------
 
     private MigrationErrorCategory categoryOf(ValidationRuleType type) {
         return switch (type) {

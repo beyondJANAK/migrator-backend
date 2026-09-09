@@ -8,13 +8,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/**
- * Whether this profile could run right now, and what stands in the way (platform review §20).
- *
- * <p>Its own step rather than the dry run's first phase, because it runs before every execution
- * including real ones. The failure it exists for - a destination column renamed after the profile
- * was written - is not a data problem, and finding it should not cost a pass over the source.</p>
- */
 @Getter
 @Setter
 @Builder

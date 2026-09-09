@@ -1,10 +1,12 @@
 package com.migrator.app.service.profile;
 
 import com.migrator.app.core.exception.BadRequestException;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.profile.SourceJoinReq;
 import com.migrator.app.dto.req.profile.TableMappingReq;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.entity.profile.ProfileSourceJoin;
+import com.migrator.app.enums.profile.SourceJoinType;
 import com.migrator.app.repo.profile.ProfileSourceJoinRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,22 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Joined source tables (docs/RELATIONSHIPS.md §5) - the widening case, where one destination row
- * draws its columns from more than one source table.
- *
- * <p>Split out of {@link MappingService} for the same reason {@link ColumnRuleService} was: these
- * are children of a mapping with a lifecycle of their own - replaced wholesale when the mapping is
- * saved, cleared when it is deleted, re-pointed when the profile is duplicated - and keeping that
- * in one place is what stops the next child table quietly leaking rows on delete.</p>
- *
- * <p>They have no endpoints. A join travels inside its table mapping, saved in the same request and
- * transaction, because column mappings name its columns by alias: a join written separately could
- * fail and leave a mapping whose columns refer to a table that is not there.</p>
- */
+import static com.migrator.app.core.utils.common.CollectionUtils.orEmpty;
+import static com.migrator.app.core.utils.common.StringUtils.blankToNull;
+import static com.migrator.app.core.utils.common.StringUtils.splitCsv;
+
 @Service
 @RequiredArgsConstructor
 public class SourceJoinService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     /**
      * A mapping composing its row from this many tables is a view, and belongs in the source
@@ -41,13 +36,6 @@ public class SourceJoinService {
 
     private final ProfileSourceJoinRepository sourceJoinRepository;
 
-    /**
-     * Checks one table mapping's joins before anything is written.
-     *
-     * <p>{@code baseTable} is the mapping's own source table, which doubles as an alias: a join
-     * calling itself by that name would make every unqualified column ambiguous in the opposite
-     * direction from the one the alias exists to fix.</p>
-     */
     public void assertJoinsValid(TableMappingReq row) {
         List<SourceJoinReq> joins = orEmpty(row.getSourceJoins());
         if (joins.isEmpty()) {
@@ -85,7 +73,7 @@ public class SourceJoinService {
             joins.add(ProfileSourceJoin.builder()
                     .tableMappingId(tableMappingId)
                     .profileId(profileId)
-                    .joinType(join.getJoinType())
+                    .joinType(SourceJoinType.valueOf(join.getJoinType()))
                     .joinSchema(blankToNull(join.getJoinSchema()))
                     .joinTable(join.getJoinTable().trim())
                     .alias(join.getAlias().trim())
@@ -111,16 +99,10 @@ public class SourceJoinService {
             if (target == null) {
                 continue;
             }
-            copies.add(ProfileSourceJoin.builder()
-                    .tableMappingId(target)
-                    .profileId(targetProfileId)
-                    .joinType(join.getJoinType())
-                    .joinSchema(join.getJoinSchema())
-                    .joinTable(join.getJoinTable())
-                    .alias(join.getAlias())
-                    .joinOn(join.getJoinOn())
-                    .executionOrder(join.getExecutionOrder())
-                    .build());
+            ProfileSourceJoin mappedProfileSourceJoin = nullAwareBeanUtils.copyForInsert(join, ProfileSourceJoin::new, "tableMappingId", "profileId");
+            mappedProfileSourceJoin.setTableMappingId(target);
+            mappedProfileSourceJoin.setProfileId(targetProfileId);
+            copies.add(mappedProfileSourceJoin);
         }
         sourceJoinRepository.saveAll(copies);
     }
@@ -138,7 +120,7 @@ public class SourceJoinService {
         Map<Long, List<SourceJoinRes>> byMapping = new HashMap<>();
         for (ProfileSourceJoin join : sourceJoinRepository.findByProfile(profileId)) {
             byMapping.computeIfAbsent(join.getTableMappingId(), key -> new ArrayList<>())
-                    .add(toRes(join));
+                    .add(nullAwareBeanUtils.copy(join, SourceJoinRes::new));
         }
         return byMapping;
     }
@@ -153,15 +135,6 @@ public class SourceJoinService {
         return aliases;
     }
 
-    // --- internals ----------------------------------------------------------------------------
-
-    /**
-     * The join condition, as {@code baseColumn = joinColumn} pairs.
-     *
-     * <p>Deliberately not free-form SQL. A condition the user types is a condition the engine has
-     * to interpolate into a query, which is how a mapping screen becomes an injection point; and
-     * column pairs are what a join actually is in every case this feature exists for.</p>
-     */
     private void assertJoinOnValid(SourceJoinReq join, String baseTable) {
         List<String> pairs = splitCsv(join.getJoinOn());
         if (pairs.isEmpty()) {
@@ -201,36 +174,4 @@ public class SourceJoinService {
         return String.join(", ", pairs);
     }
 
-    private List<String> splitCsv(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        List<String> parts = new ArrayList<>();
-        for (String part : value.split(",")) {
-            if (!part.isBlank()) {
-                parts.add(part.trim());
-            }
-        }
-        return parts;
-    }
-
-    private SourceJoinRes toRes(ProfileSourceJoin join) {
-        return SourceJoinRes.builder()
-                .id(join.getId())
-                .joinType(join.getJoinType())
-                .joinSchema(join.getJoinSchema())
-                .joinTable(join.getJoinTable())
-                .alias(join.getAlias())
-                .joinOn(join.getJoinOn())
-                .executionOrder(join.getExecutionOrder())
-                .build();
-    }
-
-    private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private <T> List<T> orEmpty(List<T> values) {
-        return values == null ? List.of() : values;
-    }
 }

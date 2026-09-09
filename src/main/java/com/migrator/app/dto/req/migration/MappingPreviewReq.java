@@ -5,7 +5,6 @@ import jakarta.validation.constraints.Min;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Options for the mapping preview (platform review §26). */
 @Getter
 @Setter
 public class MappingPreviewReq {

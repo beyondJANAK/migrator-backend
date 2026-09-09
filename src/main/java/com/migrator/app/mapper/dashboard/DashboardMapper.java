@@ -5,42 +5,13 @@ import com.migrator.app.dto.res.dashboard.DashboardProjectRes;
 import com.migrator.app.dto.res.dashboard.DashboardRunRes;
 import com.migrator.app.dto.res.dashboard.DashboardTrendPointRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
-/**
- * The dashboard's four aggregates (Project_Requirement.md §19).
- *
- * <h3>The access rule, and why it is in the SQL</h3>
- * <p>Same rule as {@code MigrationHistoryMapper}, for the same reason: the dashboard spans projects,
- * so there is no single {@code projectId} for a service-level assertion to check. The endpoint's
- * {@code @RequiresPermission} settles whether the caller may see a dashboard at all; <b>which</b>
- * projects it is a dashboard of is this predicate, on every query in the file.</p>
- *
- * <p>Aggregates leak differently from lists and the difference is easy to miss. A project list that
- * omits a row discloses nothing. A total computed over rows the caller cannot see discloses that
- * they exist, roughly how many, and when they were last written to - the same facts, summed. So the
- * counts carry the predicate as strictly as the lists do, and the trend and the project table carry
- * it too.</p>
- */
 @Mapper
 public interface DashboardMapper {
 
-    /**
-     * The headline figures, all-time and scoped to the caller.
-     *
-     * <p>Two common table expressions rather than eight repetitions of the access predicate: the
-     * predicate is the one thing here that must be identical everywhere, and eight copies of it is
-     * eight chances for one to be edited and the others not. It also means Postgres resolves the
-     * visible set once instead of once per figure.</p>
-     *
-     * <p>{@code includeUsers} decides whether the user count is computed at all. The number belongs
-     * to the Users screen, so it follows that screen's permission - and being a {@code case} in the
-     * select rather than a filter in the service means an unauthorised caller's response has the
-     * field null, not zero. Zero would be a wrong answer where null is an absent one.</p>
-     */
     @Select("""
             with visible_projects as (
                 select p.id
@@ -92,17 +63,6 @@ public interface DashboardMapper {
             """)
     DashboardCountsRes getCounts(Long userId, boolean isAdmin, boolean includeUsers);
 
-    /**
-     * One row per day in the window, oldest first.
-     *
-     * <p>Driven by {@code generate_series} and left-joined to the runs, so a day with no activity
-     * comes back as zeroes instead of not coming back. Grouping the runs alone would compress a
-     * quiet fortnight to the same width as a busy one, which misrepresents the one thing a trend is
-     * drawn to show.</p>
-     *
-     * <p>A run is counted on the day it started. A migration that runs past midnight belongs to the
-     * day somebody launched it, which is the day they will look for it.</p>
-     */
     @Select("""
             select cast(gs.ts as date)                                as day,
                    count(r.id)                                        as runs,
@@ -129,18 +89,6 @@ public interface DashboardMapper {
             """)
     List<DashboardTrendPointRes> getTrend(Long userId, boolean isAdmin, int days);
 
-    /**
-     * The busiest projects in the window, most active first.
-     *
-     * <p>The run counts are windowed and the last run is not. The window answers "where has the work
-     * been"; the last run answers "and how did it end", which is worth knowing even when it was
-     * before the window - a project whose most recent run failed six weeks ago is not a project in
-     * good standing, and blanking that column would imply it was.</p>
-     *
-     * <p>Open failures are not windowed either, for the same reason stated the other way round: an
-     * open failure from three weeks back is still open, and ageing it out of the count would report
-     * it as dealt with.</p>
-     */
     @Select("""
             select p.id                                              as id,
                    p.name                                            as name,
@@ -178,16 +126,6 @@ public interface DashboardMapper {
             """)
     List<DashboardProjectRes> getProjectActivity(Long userId, boolean isAdmin, int days, int limit);
 
-    /**
-     * The most recent runs, live ones first.
-     *
-     * <p>Live first regardless of age, because those are the only rows on this list that can still
-     * be acted on - paused, resumed, cancelled. Strict recency would bury a run somebody paused this
-     * morning under six that finished since, which is precisely backwards.</p>
-     *
-     * <p>Not windowed: an installation quiet for a month should still show its last runs rather than
-     * an empty panel, which reads as a fault rather than as calm.</p>
-     */
     @Select("""
             select r.id                             as id,
                    r.project_id                     as projectId,

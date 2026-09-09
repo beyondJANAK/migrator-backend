@@ -8,14 +8,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/**
- * What an uploaded correction file did (Project_Requirement.md §16).
- *
- * <p>An import that only said "done" would be untrustworthy on a file of four thousand rows, where
- * the interesting number is always the one that did nothing. Every row is accounted for in exactly
- * one of these counts, and {@link #problems} names the first handful by row so the file can be
- * fixed rather than guessed at.</p>
- */
 @Getter
 @Setter
 @Builder

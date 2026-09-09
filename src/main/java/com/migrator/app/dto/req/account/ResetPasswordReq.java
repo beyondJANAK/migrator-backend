@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Admin-initiated password reset (Project_Requirement.md §1 "Reset passwords"). */
 @Getter
 @Setter
 public class ResetPasswordReq {

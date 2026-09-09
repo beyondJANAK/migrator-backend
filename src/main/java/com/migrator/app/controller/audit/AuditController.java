@@ -21,17 +21,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The audit trail (Project_Requirement.md §23).
- *
- * <p>Every endpoint is {@code AUDIT_LOGS:VIEW} and every endpoint is a read. There is no write here
- * and there cannot be one: {@code audit_logs} is immutable by database trigger, so a controller that
- * offered an edit would be offering something the database refuses.</p>
- *
- * <p>{@code AUDIT_LOGS} is SYSTEM-scoped, so this grant is installation-wide by definition — it is
- * the one screen where "sees everything" is the correct answer, and it is a permission an
- * administrator hands out deliberately rather than one anybody gets by default.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Audit.AUDIT_URL)

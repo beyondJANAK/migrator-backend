@@ -25,11 +25,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Database connection administration (Project_Requirement.md §4). Gated on the CONNECTIONS module
- * within the project in the path; the service narrows further to the environments the caller is
- * assigned to, which the annotation cannot see.
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Connection.CONNECTIONS_URL)

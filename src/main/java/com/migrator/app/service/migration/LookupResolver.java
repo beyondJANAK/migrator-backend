@@ -14,24 +14,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Resolves a foreign key while a row is being composed (Project_Requirement.md §11).
- *
- * <p>Two mechanisms, and only one of them can be exercised without writing anything. A
- * {@code DESTINATION_QUERY} rule searches a real table, so a dry run answers it exactly - and
- * finding that a lookup resolves for none of the sampled rows is one of the most valuable things a
- * dry run can report. An {@code IDENTITY_MAP} rule reads keys that this run has not assigned yet,
- * because nothing has been written; there is no honest way to answer it early, so it is reported as
- * deferred rather than guessed at, and preflight checks separately that the entity is produced at
- * all.</p>
- *
- * <p>Resolved values are cached per rule for the life of the resolver, which is one dry run. The
- * profile's own {@code cacheResults} flag is honoured because it means something specific: turn it
- * off when the run also writes to the table being looked up, where a cached hit would be a stale
- * answer rather than a fast one.</p>
- */
 @Component
 @RequiredArgsConstructor
 public class LookupResolver {
@@ -41,13 +26,6 @@ public class LookupResolver {
 
     private final DynamicDataSourceService dataSourceService;
 
-    /**
-     * A resolver bound to one destination connection, for the length of one dry run.
-     *
-     * <p>Stateful on purpose - the cache is the state - and therefore created per run rather than
-     * injected. A cache shared between two runs against two databases would answer one with the
-     * other's keys.</p>
-     */
     public Session open(DbConnection destination) {
         return new Session(dataSourceService.jdbcTemplate(destination), schemaOf(destination));
     }
@@ -65,14 +43,6 @@ public class LookupResolver {
             this.defaultSchema = defaultSchema;
         }
 
-        /**
-         * The key to write for this column, or a {@link RowValueException} carrying why not.
-         *
-         * <p>The five {@code onMissing} actions are honoured here rather than by the caller,
-         * because "skip the row" and "write null" are not error handling - they are the configured
-         * answer, and a dry run that reported them as failures would misrepresent what a real run
-         * would do.</p>
-         */
         public Object resolve(ColumnMappingRes mapping, Object sourceValue) {
             LookupRuleRes rule = mapping.getLookup();
             if (rule == null) {
@@ -123,7 +93,7 @@ public class LookupResolver {
         private Object query(LookupRuleRes rule, Object sourceValue) {
             String key = cacheKey(rule);
             Map<Object, Object> cache = rule.isCacheResults()
-                    ? caches.computeIfAbsent(key, ignored -> new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                    ? caches.computeIfAbsent(key, ignored -> new LinkedHashMap<>(256, 0.75f, true) {
                         @Override protected boolean removeEldestEntry(Map.Entry<Object,Object> entry) { return size() > 2000; }
                     })
                     : null;

@@ -14,19 +14,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Assigns a user to a project, and to the environments inside it they may work in
- * (Project_Requirement.md §2 "Assign users", §3 "Assign user permissions").
- *
- * <p>Membership answers <b>where</b>, never <b>what</b>. What a user may do is decided entirely by
- * their roles, which are app-wide and edited on the Roles screen; a project only decides which
- * projects and environments those permissions are allowed to reach. Keeping the two apart means a
- * permission is defined once instead of being re-stated per project.</p>
- *
- * <p>One row per environment the member is assigned to. A row with a null {@link #environmentId}
- * covers the <b>whole project</b> - every environment, including ones created later - and is
- * stored instead of, not alongside, the per-environment rows.</p>
- */
 @Getter
 @Setter
 @Builder

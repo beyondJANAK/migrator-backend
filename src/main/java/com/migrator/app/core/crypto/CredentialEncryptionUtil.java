@@ -1,28 +1,19 @@
 package com.migrator.app.core.crypto;
 
 import jakarta.annotation.PostConstruct;
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-/**
- * AES-GCM encrypt/decrypt for database connection passwords (Project_Requirement.md §4, §22).
- * No reference implementation exists for this in the source codebase - it's new for this
- * project (see the architecture plan's callout #2).
- *
- * <p>Key comes from APP_ENCRYPTION_KEY (base64, must decode to exactly 32 bytes for AES-256).
- * Fails fast on startup in non-test profiles if the key is missing or the wrong length, so a
- * misconfigured deployment never silently stores plaintext-adjacent garbage.</p>
- */
 @Slf4j
 @Component
 public class CredentialEncryptionUtil {

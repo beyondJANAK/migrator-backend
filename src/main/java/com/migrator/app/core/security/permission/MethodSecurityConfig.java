@@ -1,20 +1,14 @@
 package com.migrator.app.core.security.permission;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Role;
-import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.core.annotation.AnnotationTemplateExpressionDefaults;
 
-/**
- * Wires {@link AppPermissionEvaluator} into method security so {@code hasPermission(...)} inside
- * {@code @PreAuthorize} resolves against this application's RBAC tables.
- *
- * <p>{@code @EnableMethodSecurity} itself lives on {@code SecurityConfig}.</p>
- */
 @Configuration
 @RequiredArgsConstructor
 public class MethodSecurityConfig {

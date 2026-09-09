@@ -3,19 +3,6 @@ package com.migrator.app.enums.console;
 import com.migrator.app.enums.rbac.PermissionAction;
 import lombok.Getter;
 
-/**
- * What a console statement does, and therefore what it takes to be allowed to run it.
- *
- * <p>The console is one screen, but "run a SELECT" and "run a DROP TABLE" are not one privilege.
- * Rather than invent a second permission vocabulary for it, each kind maps onto the four actions
- * the RBAC screen already grants on every module: reading needs VIEW, adding needs CREATE,
- * changing needs UPDATE, and removing needs DELETE. So a role with VIEW on SQL_CONSOLE is a
- * read-only console, and no extra wiring was needed to say so.</p>
- *
- * <p>{@link #alwaysDestructive} marks the statements that are worth a confirmation prompt no
- * matter how they are written - a TRUNCATE or a DROP has no "safe" form the way an UPDATE with a
- * WHERE clause does.</p>
- */
 @Getter
 public enum StatementKind {
 

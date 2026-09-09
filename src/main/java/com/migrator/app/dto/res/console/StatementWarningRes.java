@@ -4,13 +4,6 @@ import com.migrator.app.enums.console.StatementKind;
 import lombok.Builder;
 import lombok.Getter;
 
-/**
- * One reason the console stopped before running a script.
- *
- * <p>The warning names the statement and says plainly what it would do, because "are you sure?" on
- * its own is a prompt people learn to click through. "This DELETE has no WHERE clause and will
- * remove every row in the table" is a prompt they read.</p>
- */
 @Getter
 @Builder
 public class StatementWarningRes {

@@ -8,14 +8,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
-/**
- * The notification rows, and the three writes the bell performs.
- *
- * <p>Every query here takes the user id and every one of them uses it in the predicate - including
- * the ones that also take explicit row ids. That is not redundancy: {@code markRead} is handed ids
- * straight from a request body, and without the user clause it would mark somebody else's
- * notifications read for them on request. The id says which row, the user id says whose.</p>
- */
 @Repository
 public interface NotificationRepository extends GenericRepo<Notification, Long> {
 
@@ -26,13 +18,6 @@ public interface NotificationRepository extends GenericRepo<Notification, Long> 
     """, nativeQuery = true)
     long countUnread(Long userId);
 
-    /**
-     * Marks the named rows read, if they belong to this user and are not already read.
-     *
-     * <p>The {@code read_at is null} clause is what makes "when did they first see it" survive a
-     * second click. Without it, re-marking a read notification would move its timestamp forward to
-     * whenever the list was last opened, which is not when they saw it.</p>
-     */
     @Modifying
     @Query(value = """
             update notifications set read_at = now(), modified_date = now()
@@ -47,13 +32,6 @@ public interface NotificationRepository extends GenericRepo<Notification, Long> 
     """, nativeQuery = true)
     int markAllRead(Long userId);
 
-    /**
-     * Dismisses one notification - the inherited soft delete, scoped to its owner.
-     *
-     * <p>Soft rather than hard, because the row is the record that the user was told. That is the
-     * fact somebody is checking when they ask why a failed production migration sat unattended, and
-     * a delete would remove exactly the evidence that answers it.</p>
-     */
     @Modifying
     @Query(value = """
             update notifications set is_active = false, modified_date = now()

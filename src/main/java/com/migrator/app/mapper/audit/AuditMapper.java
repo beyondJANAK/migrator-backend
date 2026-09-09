@@ -2,50 +2,18 @@ package com.migrator.app.mapper.audit;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.dto.res.audit.AuditFieldChangeRes;
-import com.migrator.app.dto.res.audit.AuditOptionRes;
 import com.migrator.app.dto.res.audit.AuditLogRes;
+import com.migrator.app.dto.res.audit.AuditOptionRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
-/**
- * The audit trail (Project_Requirement.md §23).
- *
- * <h3>Why there is no project predicate</h3>
- * <p>Every cross-project list in this application scopes to what the caller can reach. This one does
- * not, and the reason is the module rather than an oversight: {@code AUDIT_LOGS} is SYSTEM-scoped in
- * {@code ModuleCode}, so granting {@code AUDIT_LOGS:VIEW} is an installation-wide grant by
- * definition. Most rows here have no project to scope to anyway — a role edit, a user deactivation,
- * a failed login belong to the installation, not to a project — so a project filter would either
- * drop them or invent an owner for them.</p>
- *
- * <p>That makes this a permission an administrator gives deliberately, to somebody who is meant to
- * see everything. It is the one screen in the application where that is the correct answer.</p>
- *
- * <h3>Resolving the actor</h3>
- * <p>{@code action_by} is {@code text} holding a user id or the literal {@code SYSTEM}. The join
- * therefore casts {@code users.id} <b>to text</b> rather than {@code action_by} to a number: casting
- * {@code 'SYSTEM'} to {@code bigint} aborts the entire query, and guarding that cast with a regex in
- * the same predicate does not reliably prevent it — the planner may evaluate the cast first, and
- * under a {@code group by} it does. This was found by running the query, not by reading it.</p>
-
- * <p>The join is deliberately <b>not</b> filtered on {@code is_active}: a trail that forgot who
- * somebody was the moment their account was closed would lose exactly the entries anybody goes
- * looking for.</p>
- */
 @Mapper
 public interface AuditMapper {
 
-    /**
-     * The trail, newest first.
-     *
-     * <p>The JSON payloads are not selected. They are whole rows, and a page of fifty would be
-     * megabytes the list renders none of — {@code changedCount} and the field names are what a
-     * reader scans, and both are cheap to derive from {@code changed_fields} without shipping it.</p>
-     */
     @Select("""
             select a.id                                as id,
                    a.table_name                        as tableName,
@@ -104,17 +72,8 @@ public interface AuditMapper {
             left join users u on a.action_by = cast(u.id as text)
             where a.id = #{id}
             """)
-    AuditLogRes getAuditLog(Long id);
+    Optional<AuditLogRes> getAuditLog(Long id);
 
-    /**
-     * The fields an update changed, before and after.
-     *
-     * <p>Expanded here rather than in the browser. Postgres holds both objects already and walks
-     * them in one pass, so the API can answer "what changed" instead of handing over the raw
-     * material and letting every client write its own diff.</p>
-     *
-     * <p>Empty for anything but an UPDATE — {@code changed_fields} is only written on one.</p>
-     */
     @Select("""
             select change.key            as field,
                    a.row_data ->> change.key as oldValue,
@@ -126,13 +85,6 @@ public interface AuditMapper {
             """)
     List<AuditFieldChangeRes> getFieldChanges(Long id);
 
-    /**
-     * The whole row, for the actions where "what changed" is not the question.
-     *
-     * <p>The new row on an insert, the old one on a delete, and the pre-change state on an update.
-     * Returned as text so it crosses the wire once, formatted; {@code jsonb_pretty} rather than the
-     * raw value because this is read by a person, and a two-hundred-key object on one line is not.</p>
-     */
     @Select("""
             select jsonb_pretty(coalesce(a.row_data, a.new_data))
             from audit_logs a
@@ -140,13 +92,6 @@ public interface AuditMapper {
             """)
     String getSnapshot(Long id);
 
-    /**
-     * The tables that actually appear in the trail, for the screen's filter.
-     *
-     * <p>Read from the data rather than listed from {@code database/AuditLog.sql}, so a table added
-     * to the trigger set shows up here without anybody remembering to edit a constant — and one that
-     * has never been touched does not offer a filter that returns nothing.</p>
-     */
     @Select("""
             select distinct a.table_name as id, a.table_name as name
             from audit_logs a
@@ -154,13 +99,6 @@ public interface AuditMapper {
             """)
     List<AuditOptionRes> getAuditedTables();
 
-    /**
-     * Everyone who appears in the trail, most active first.
-     *
-     * <p>Ordered by how much they did rather than alphabetically: the reason to filter by person is
-     * usually that they have been busy, and the busiest few at the top is what makes that one click
-     * instead of a scroll.</p>
-     */
     @Select("""
             select a.action_by                       as id,
                    coalesce(u.username, a.action_by) as name

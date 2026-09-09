@@ -6,9 +6,11 @@ import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.dto.res.PaginatedRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
+import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.account.ResetPasswordReq;
 import com.migrator.app.dto.req.account.UserFilterReq;
@@ -26,7 +28,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -38,6 +39,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
     /** Create or update (id null = create). Password is create-only; see {@link #resetPassword}. */
@@ -61,14 +63,13 @@ public class UserService {
             throw new BadRequestException("Username cannot be changed.");
         }
 
-        user.setEmail(req.getEmail());
+        nullAwareBeanUtils.copyProperties(req, user, "username");
         return userRepository.save(user).getId();
     }
 
     public PaginatedRes<UserRes> listUsers(UserFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return PaginatedResHandler.getPaginatedData(
-                userMapper.getUsers(req.getSearchValue(), req.getIsActive(), req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(userMapper.getUsers(req.getSearchValue(), req.getIsActive(), req.getPagination()));
     }
 
     /** Active users as id/name pairs, for pickers such as project member assignment. */
@@ -80,16 +81,10 @@ public class UserService {
     /** Inactive users are reachable here so an admin can review or reactivate them. */
     public UserRes getUserById(Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        User user = EntityLookupUtil.findInactiveByIdOrThrow(userRepository, id, "User");
-        return UserRes.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .isActive(user.isActive())
-                .build();
+        return userMapper.getUserById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
     }
 
-    /** Activate / deactivate (Project_Requirement.md §1). */
     @Transactional
     public Long toggleUser(Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);

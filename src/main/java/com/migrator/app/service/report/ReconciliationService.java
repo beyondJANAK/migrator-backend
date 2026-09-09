@@ -24,59 +24,17 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
-/**
- * Post-migration verification (platform review §41).
- *
- * <p>The only thing in this application that checks a migration by looking at the databases rather
- * than by reading its own records. Everything else - the run counters, the summary, the failure
- * report - is this platform reporting what it believes it did. The review's sentence is the reason
- * this exists: <i>"a run that reports success without reconciling has only proved that no statement
- * raised an error."</i></p>
- *
- * <h3>What it compares, and why not the obvious thing</h3>
- * <p>The obvious check is "count the source, count the destination, compare". It is wrong on any
- * table that already held rows, and on every table on a second run - both of which are normal - and
- * a check that cries wolf on normal situations is one that gets switched off.</p>
- *
- * <p>So the comparison is between what the run's <em>arithmetic</em> says it should have written
- * ({@code source − failed − skipped}) and what the identity map says it <em>did</em> write. The
- * identity map holds exactly the keys this run created, so it isolates this run from everything else
- * in the table. The destination's total row count is still reported, as context rather than as
- * evidence.</p>
- *
- * <h3>The checksum</h3>
- * <p>Counts prove the right number of rows arrived. They cannot prove the values did, and the case
- * that matters is a migration that moved every invoice and truncated the pennies - which passes a
- * count check and fails an audit. Where a table names a numeric column, its total is summed on both
- * sides and compared.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReconciliationService {
 
-    /**
-     * Identifiers are validated before they are quoted and interpolated.
-     *
-     * <p>They come from the profile rather than from a request, and {@code MappingService} already
-     * refused anything else on save - but this class builds {@code count(*)} and {@code sum(...)}
-     * statements by concatenation, which is the one place in the codebase where a bad identifier
-     * would become SQL. Checking here costs nothing and means the guarantee does not depend on
-     * every future caller of this class.</p>
-     */
     private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_$]{0,62}");
 
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationIdMapRepository idMapRepository;
     private final DynamicDataSourceService dataSourceService;
 
-    /**
-     * Reconciles every table pairing in a finished run.
-     *
-     * <p>One table failing to verify never stops the others: a reconciliation report that gave up at
-     * the first dropped table would hide the state of everything after it, which is the opposite of
-     * what somebody signing off a migration needs.</p>
-     */
     public List<ReconciliationRes.TableReconcileRes> reconcile(MigrationRun run,
                                                                PreflightService.Resolved resolved) {
         Map<Long, MigrationRunTable> byMapping = new LinkedHashMap<>();
@@ -184,18 +142,6 @@ public class ReconciliationService {
                 .build();
     }
 
-    // --- counting, on both sides -----------------------------------------------------------------
-
-    /**
-     * An exact count of the source dataset.
-     *
-     * <p>Exact, unlike the planner's estimate the progress bar uses. An estimate is the right answer
-     * for a denominator nobody audits and the wrong one here - reconciliation that reported a
-     * mismatch because {@code pg_class.reltuples} was stale would be worse than useless.</p>
-     *
-     * <p>Only a database source can be counted this way. A workbook's row count is exact already and
-     * is recorded on the sheet, which the caller has; a sheet cannot change after upload.</p>
-     */
     private Long countSource(SourceHandle source, TableMappingRes mapping) {
         if (!source.kind().isDatabase()) {
             // Excel: the sheet's stored row count is exact and the file is immutable.

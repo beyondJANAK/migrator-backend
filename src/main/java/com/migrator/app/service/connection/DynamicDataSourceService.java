@@ -7,12 +7,13 @@ import com.migrator.app.dto.res.connection.SchemaTableRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import javax.sql.DataSource;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.BeanPropertyRowMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
-import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -21,22 +22,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Connections to the user-supplied databases the platform migrates between.
- *
- * <p>The app's own JPA/MyBatis datasource is fixed and known at build time. These are not: the
- * host, credentials and schema come from rows a user typed in, and the destination schema is
- * whatever they built. So everything here goes through raw JDBC and {@code information_schema} -
- * there are no entities to map, and there could not be.</p>
- *
- * <p>A small {@link HikariDataSource} is cached per connection id, because a migration opens and
- * closes work against the same database thousands of times and reconnecting per batch would
- * dominate the run. The cache is evicted whenever the row changes, is disabled, or is deleted -
- * see {@link #evict(Long)} - so edited credentials can never keep working from a stale pool.</p>
- *
- * <p>Ad-hoc tests deliberately do <b>not</b> use the cache: they run against details that may not
- * be saved yet, and pooling a connection for a one-shot check would leak a pool per keystroke.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -57,8 +42,7 @@ public class DynamicDataSourceService {
      * Opens a one-shot connection with the given details and reports what happened. Never throws
      * for a connection failure: "unreachable" is the answer, not an error.
      */
-    public ConnectionTestRes test(String host, int port, String database, String username,
-                                  String password, boolean ssl) {
+    public ConnectionTestRes test(String host, int port, String database, String username, String password, boolean ssl) {
         long startedAt = System.currentTimeMillis();
         Properties properties = new Properties();
         properties.setProperty("user", username);
@@ -74,20 +58,12 @@ public class DynamicDataSourceService {
         try (Connection connection = DriverManager.getConnection(jdbcUrl(host, port, database), properties)) {
             String version = connection.getMetaData().getDatabaseProductName() + " "
                     + connection.getMetaData().getDatabaseProductVersion();
-            return ConnectionTestRes.builder()
-                    .reachable(true)
-                    .message(version)
-                    .elapsedMs(System.currentTimeMillis() - startedAt)
-                    .build();
+            return new ConnectionTestRes(true, version, System.currentTimeMillis() - startedAt);
         } catch (SQLException e) {
             // The driver's own message is the useful part ("password authentication failed",
             // "database does not exist"); it names no credential, so it is safe to hand back.
             log.info("Connection test to {}:{}/{} failed: {}", host, port, database, e.getMessage());
-            return ConnectionTestRes.builder()
-                    .reachable(false)
-                    .message(e.getMessage())
-                    .elapsedMs(System.currentTimeMillis() - startedAt)
-                    .build();
+            return new ConnectionTestRes(false, e.getMessage(), System.currentTimeMillis() - startedAt);
         }
     }
 
@@ -103,11 +79,7 @@ public class DynamicDataSourceService {
                           and c.relnamespace::regnamespace::text = ?
                         order by c.relname
                         """,
-                (rs, rowNum) -> SchemaTableRes.builder()
-                        .schemaName(rs.getString("schema_name"))
-                        .tableName(rs.getString("table_name"))
-                        .estimatedRows(rs.getLong("estimated_rows"))
-                        .build(),
+                BeanPropertyRowMapper.newInstance(SchemaTableRes.class),
                 schema);
     }
 
@@ -157,16 +129,7 @@ public class DynamicDataSourceService {
                         where col.table_schema = ? and col.table_name = ?
                         order by col.ordinal_position
                         """,
-                (rs, rowNum) -> SchemaColumnRes.builder()
-                        .columnName(rs.getString("column_name"))
-                        .dataType(rs.getString("data_type"))
-                        .nullable(rs.getBoolean("nullable"))
-                        .primaryKey(rs.getBoolean("primary_key"))
-                        .referencesColumn(rs.getString("references_column"))
-                        .generated(rs.getBoolean("generated"))
-                        .maxLength(rs.getObject("max_length", Integer.class))
-                        .ordinalPosition(rs.getInt("ordinal_position"))
-                        .build(),
+                BeanPropertyRowMapper.newInstance(SchemaColumnRes.class),
                 schema, tableName, schema, tableName, schema, tableName);
     }
 
@@ -178,13 +141,6 @@ public class DynamicDataSourceService {
         return new JdbcTemplate(dataSource(connection));
     }
 
-    /**
-     * A pooled JDBC connection, for work a {@link JdbcTemplate} cannot express - the SQL console,
-     * where the statement is a string the user typed and may return rows, a count, or neither.
-     *
-     * <p>The caller owns it and must close it, which returns it to the pool rather than closing the
-     * socket.</p>
-     */
     public Connection borrow(DbConnection connection) throws SQLException {
         // Console sessions are never pooled: SQL can change role, settings and temporary objects.
         Properties properties = new Properties();

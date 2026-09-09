@@ -10,42 +10,39 @@ import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.profile.ProfileFilterReq;
 import com.migrator.app.dto.req.profile.ProfileReq;
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.connection.SchemaTableRes;
-import com.migrator.app.dto.res.profile.ProfileDetailRes;
 import com.migrator.app.dto.res.profile.ProfileRes;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
-import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.entity.excel.ExcelSource;
 import com.migrator.app.entity.profile.MigrationProfile;
-import com.migrator.app.repo.excel.ExcelSourceRepository;
-import com.migrator.app.service.migration.source.SourceHandle;
-import com.migrator.app.service.migration.source.SourceReaders;
 import com.migrator.app.entity.profile.ProfileColumnMapping;
-import com.migrator.app.entity.profile.ProfileTableMapping;
 import com.migrator.app.entity.profile.ProfileLookupRule;
+import com.migrator.app.entity.profile.ProfileTableMapping;
 import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.ProfileStatus;
 import com.migrator.app.enums.profile.ResolveVia;
+import com.migrator.app.enums.profile.SourceKind;
 import com.migrator.app.mapper.profile.ProfileMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
+import com.migrator.app.repo.excel.ExcelSourceRepository;
 import com.migrator.app.repo.profile.MigrationProfileRepository;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileLookupRuleRepository;
-import com.migrator.app.repo.profile.ProfileTransformationRepository;
-import com.migrator.app.repo.profile.ProfileValidationRuleRepository;
 import com.migrator.app.repo.profile.ProfileSourceJoinRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
+import com.migrator.app.repo.profile.ProfileTransformationRepository;
+import com.migrator.app.repo.profile.ProfileValidationRuleRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.connection.ConnectionService;
-import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.connection.ConnectionService;
+import com.migrator.app.service.migration.source.SourceHandle;
+import com.migrator.app.service.migration.source.SourceReaders;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -56,24 +53,9 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
-/**
- * Migration profile administration (Project_Requirement.md §5, §24) - the header, its lifecycle,
- * and the schema reads the mapping screens are built from. The mappings themselves live in
- * {@link MappingService}.
- *
- * <p>A profile names two connections, and connections belong to environments the caller may or may
- * not reach - so, exactly as in {@code ConnectionService}, the endpoint guard's view of the project
- * is not enough and every connection named here goes through
- * {@link ConnectionService#requireReachableConnection}. Being able to see a project is not being
- * able to point a migration at its Production database.</p>
- *
- * <p>Schema introspection is re-exposed here rather than the screen calling the connections API,
- * because someone who may build profiles need not hold CONNECTIONS:VIEW - and a mapping screen
- * that cannot list the tables it maps is not a screen. The reads are the same ones, through the
- * same guarded service.</p>
- */
 @Service
 @RequiredArgsConstructor
 public class ProfileService {
@@ -93,20 +75,11 @@ public class ProfileService {
     private final ExcelSourceRepository excelSourceRepository;
     private final SourceReaders readers;
     private final DbConnectionRepository dbConnectionRepository;
-    private final EnvironmentRepository environmentRepository;
     private final ConnectionService connectionService;
-    private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
-    /**
-     * Create or update the profile header. {@code code} is create-only.
-     *
-     * <p>Changing either connection on an existing profile <b>clears its mappings</b>. A mapping
-     * names particular tables and columns; kept against a different database it would describe a
-     * schema that may not exist, while still looking configured on screen. Dropping it is loud and
-     * recoverable; keeping it is quiet and wrong.</p>
-     */
     @Transactional
     public Long saveProfile(Long projectId, ProfileReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -136,38 +109,31 @@ public class ProfileService {
             profile = requireProfile(projectId, req.getId());
             // Repointing the source at a different database, a different workbook, or a different
             // kind of source altogether all invalidate the mappings equally.
-            connectionsChanged = profile.getSourceKind() != req.getSourceKind()
-                    || !java.util.Objects.equals(
+            connectionsChanged = profile.getSourceKind() != SourceKind.valueOf(req.getSourceKind())
+                    || !Objects.equals(
                             profile.getSourceConnectionId(), req.getSourceConnectionId())
-                    || !java.util.Objects.equals(
+                    || !Objects.equals(
                             profile.getExcelSourceId(), req.getExcelSourceId())
                     || !profile.getDestinationConnectionId().equals(req.getDestinationConnectionId());
         }
 
-        profile.setName(req.getName());
-        profile.setDescription(req.getDescription());
-        profile.setSourceKind(req.getSourceKind());
+        nullAwareBeanUtils.copyProperties(req, profile, "code");
+        profile.setSourceKind(SourceKind.valueOf(req.getSourceKind()));
         // Only one of these is ever set, and the other is cleared rather than left behind: a stale
         // connection id on an Excel profile is a value something will eventually read and believe.
-        profile.setSourceConnectionId(
-                req.getSourceKind().isDatabase() ? req.getSourceConnectionId() : null);
-        profile.setExcelSourceId(
-                req.getSourceKind().isDatabase() ? null : req.getExcelSourceId());
-        profile.setDestinationConnectionId(req.getDestinationConnectionId());
-        if (req.getKeyStrategy() == com.migrator.app.enums.profile.KeyStrategy.DETERMINISTIC_UUID
-                || req.getKeyStrategy() == com.migrator.app.enums.profile.KeyStrategy.FROM_SOURCE_COLUMN)
+        profile.setSourceConnectionId(SourceKind.valueOf(req.getSourceKind()).isDatabase() ? req.getSourceConnectionId() : null);
+        profile.setExcelSourceId(SourceKind.valueOf(req.getSourceKind()).isDatabase() ? null : req.getExcelSourceId());
+
+        if (KeyStrategy.valueOf(req.getKeyStrategy()) == KeyStrategy.DETERMINISTIC_UUID || KeyStrategy.valueOf(req.getKeyStrategy()) == KeyStrategy.FROM_SOURCE_COLUMN)
             throw new BadRequestException("This key strategy is not executable yet.");
-        profile.setKeyStrategy(req.getKeyStrategy());
-        profile.setBatchSize(req.getBatchSize());
-        profile.setMaxRetries(req.getMaxRetries());
-        profile.setRetryDelaySeconds(req.getRetryDelaySeconds());
+        profile.setKeyStrategy(KeyStrategy.valueOf(req.getKeyStrategy()));
 
         if (connectionsChanged) {
             columnRuleService.deleteForProfile(profile.getId());
             sourceJoinService.deleteForProfile(profile.getId());
             columnMappingRepository.deleteAllByProfile(profile.getId());
             tableMappingRepository.deleteAllByProfile(profile.getId());
-            // Nothing is mapped any more, so it cannot be runnable either.
+            // Nothing is mapped anymore, so it cannot be runnable either.
             profile.setStatus(ProfileStatus.DRAFT);
             profile.setVersion(profile.getVersion() + 1);
         }
@@ -181,27 +147,19 @@ public class ProfileService {
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
-        return PaginatedResHandler.getPaginatedData(profileMapper.getProfiles(
-                projectId,
-                req.getStatus() == null ? "" : req.getStatus().name(),
-                req.getConnectionId(),
-                req.getSearchValue(),
-                userId,
-                projectAccess.isSystemAdmin(userId),
-                req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(profileMapper.getProfiles(projectId, req.getStatus(), req.getConnectionId(), req.getSearchValue(), userId, projectAccess.isSystemAdmin(userId), req.getPagination()));
     }
 
     /** The profile with its table mappings - what the wizard loads when it opens. */
-    public ProfileDetailRes getProfileDetail(Long projectId, Long id) {
-        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        projectAccess.assertCanAccess(projectId);
+    public ProfileRes getProfileDetail(Long projectId, Long id) {
         MigrationProfile profile = requireProfile(projectId, id);
-        List<TableMappingRes> tables = listTableMappings(profile);
-        return ProfileDetailRes.builder()
-                .profile(toRes(profile, tables))
-                .tables(tables)
-                .activationBlockers(activationBlockers(profile, tables))
-                .build();
+        return profileMapper.getProfileById(profile.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Migration profile not found."));
+    }
+
+    public List<String> getActivationBlockers(Long projectId, Long id) {
+        MigrationProfile profile = requireProfile(projectId, id);
+        return activationBlockers(profile, listTableMappings(profile));
     }
 
     /** Runnable profiles, for the migration launcher in later slices. */
@@ -212,58 +170,27 @@ public class ProfileService {
         return profileMapper.getProfileOptions(projectId);
     }
 
-    /**
-     * §5 "Duplicate". Copies the header and every mapping beneath it, as a fresh DRAFT at version
-     * 1 - the copy has its own history from here, and starting it ACTIVE would mean a profile
-     * nobody has looked at could be run.
-     */
     @Transactional
     public Long duplicateProfile(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
         MigrationProfile source = requireProfile(projectId, id);
 
-        MigrationProfile copy = profileRepository.save(MigrationProfile.builder()
-                .projectId(projectId)
-                .code(nextAvailableCode(projectId, source.getCode()))
-                .name(nextAvailableName(projectId, source.getName()))
-                .description(source.getDescription())
-                .sourceKind(source.getSourceKind())
-                .sourceConnectionId(source.getSourceConnectionId())
-                .excelSourceId(source.getExcelSourceId())
-                .destinationConnectionId(source.getDestinationConnectionId())
-                .status(ProfileStatus.DRAFT)
-                .version(1)
-                .keyStrategy(source.getKeyStrategy())
-                .batchSize(source.getBatchSize())
-                .maxRetries(source.getMaxRetries())
-                .retryDelaySeconds(source.getRetryDelaySeconds())
-                .build());
+        MigrationProfile mappedMigrationProfile = nullAwareBeanUtils.copyForInsert(source, MigrationProfile::new, "projectId", "code", "name", "status", "version");
+        mappedMigrationProfile.setProjectId(projectId);
+        mappedMigrationProfile.setCode(nextAvailableCode(projectId, source.getCode()));
+        mappedMigrationProfile.setName(nextAvailableName(projectId, source.getName()));
+        mappedMigrationProfile.setStatus(ProfileStatus.DRAFT);
+        mappedMigrationProfile.setVersion(1);
+        MigrationProfile copy = profileRepository.save(mappedMigrationProfile);
 
         // Column mappings hang off table mappings, whose ids are new - so the old-to-new id map is
         // built as the tables are copied and used to re-point the columns.
         Map<Long, Long> tableIdByOriginal = new HashMap<>();
         for (ProfileTableMapping original : tableMappingRepository.findByProfile(source.getId())) {
-            ProfileTableMapping copied = tableMappingRepository.save(ProfileTableMapping.builder()
-                    .profileId(copy.getId())
-                    .sourceSchema(original.getSourceSchema())
-                    .sourceTable(original.getSourceTable())
-                    .destinationSchema(original.getDestinationSchema())
-                    .destinationTable(original.getDestinationTable())
-                    .included(original.isIncluded())
-                    .executionOrder(original.getExecutionOrder())
-                    .writeMode(original.getWriteMode())
-                    .keyColumns(original.getKeyColumns())
-                    .duplicateAction(original.getDuplicateAction())
-                    .resetSequence(original.isResetSequence())
-                    .detectDuplicateRows(original.isDetectDuplicateRows())
-                    .validateForeignKeys(original.isValidateForeignKeys())
-                    .reconcileChecksumColumn(original.getReconcileChecksumColumn())
-                    .logicalEntity(original.getLogicalEntity())
-                    .sourceBusinessKey(original.getSourceBusinessKey())
-                    .keyStrategy(original.getKeyStrategy())
-                    .keySourceColumn(original.getKeySourceColumn())
-                    .build());
+            ProfileTableMapping mappedProfileTableMapping = nullAwareBeanUtils.copyForInsert(original, ProfileTableMapping::new, "profileId");
+            mappedProfileTableMapping.setProfileId(copy.getId());
+            ProfileTableMapping copied = tableMappingRepository.save(mappedProfileTableMapping);
             tableIdByOriginal.put(original.getId(), copied.getId());
         }
 
@@ -275,27 +202,10 @@ public class ProfileService {
             if (newTableId == null) {
                 continue;
             }
-            ProfileColumnMapping copied = columnMappingRepository.save(ProfileColumnMapping.builder()
-                    .tableMappingId(newTableId)
-                    .profileId(copy.getId())
-                    .destinationColumn(original.getDestinationColumn())
-                    .destinationDataType(original.getDestinationDataType())
-                    .sourceColumn(original.getSourceColumn())
-                    .sourceDataType(original.getSourceDataType())
-                    .mappingType(original.getMappingType())
-                    .included(original.isIncluded())
-                    .constantValue(original.getConstantValue())
-                    .sourceColumns(original.getSourceColumns())
-                    .separator(original.getSeparator())
-                    .splitIndex(original.getSplitIndex())
-                    .expression(original.getExpression())
-                    .defaultValue(original.getDefaultValue())
-                    .blankAsNull(original.isBlankAsNull())
-                    .destinationNullable(original.isDestinationNullable())
-                    .destinationPrimaryKey(original.isDestinationPrimaryKey())
-                    .ordinalPosition(original.getOrdinalPosition())
-                    .resolvePhase(original.getResolvePhase())
-                    .build());
+            ProfileColumnMapping mappedProfileColumnMapping = nullAwareBeanUtils.copyForInsert(original, ProfileColumnMapping::new, "tableMappingId", "profileId");
+            mappedProfileColumnMapping.setTableMappingId(newTableId);
+            mappedProfileColumnMapping.setProfileId(copy.getId());
+            ProfileColumnMapping copied = columnMappingRepository.save(mappedProfileColumnMapping);
             columnIdByOriginal.put(original.getId(), copied.getId());
         }
         columnRuleService.copyForProfile(source.getId(), copy.getId(), columnIdByOriginal);
@@ -304,11 +214,6 @@ public class ProfileService {
         return copy.getId();
     }
 
-    /**
-     * §5 "Activate / Deactivate". Activating is refused with a reason when the profile could not
-     * actually run - a profile marked ready that migrates nothing is the failure mode this exists
-     * to prevent. Deactivating is always allowed; stopping is never the risky direction.
-     */
     @Transactional
     public ProfileStatus toggleProfile(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -357,15 +262,6 @@ public class ProfileService {
         profileRepository.deleteAllByProject(projectId);
     }
 
-    // --- schema reads, for the mapping screens ---------------------------------------------
-
-    /**
-     * The datasets the profile's source offers - tables, or the sheets of a workbook.
-     *
-     * <p>Routed through the reader rather than straight to the connection service, so the mapping
-     * editor lists sheets for an Excel profile without knowing that is what it is doing. Row counts
-     * are what the reader can say: exact for a sheet, the planner's estimate for a table.</p>
-     */
     public List<SchemaTableRes> listSourceTables(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -378,7 +274,7 @@ public class ProfileService {
                 .map(name -> SchemaTableRes.builder()
                         .tableName(name)
                         .estimatedRows(readers.forSource(source).estimateRows(source,
-                                com.migrator.app.dto.res.profile.TableMappingRes.builder()
+                                TableMappingRes.builder()
                                         .sourceTable(name).build()))
                         .build())
                 .toList();
@@ -402,12 +298,6 @@ public class ProfileService {
         return readers.forSource(source).describe(source, tableName);
     }
 
-    /**
-     * The profile's source as a handle a reader can use.
-     *
-     * <p>Public because preflight and the engine need the same resolution, and two places computing
-     * it independently is how they end up disagreeing about which workbook a profile reads.</p>
-     */
     public SourceHandle sourceOf(MigrationProfile profile) {
         if (profile.getSourceKind().isDatabase()) {
             return SourceHandle.ofDatabase(EntityLookupUtil.findByIdOrThrow(
@@ -417,18 +307,11 @@ public class ProfileService {
                 excelSourceRepository, profile.getExcelSourceId(), "Uploaded workbook"));
     }
 
-    /**
-     * Exactly one source, of the kind the request names.
-     *
-     * <p>A request that sets neither, or sets both, is refused rather than quietly resolved by
-     * precedence. "Whichever one is set wins" is the rule that silently keeps a stale connection id
-     * on a profile somebody switched to Excel.</p>
-     */
     private void assertSourceValid(Long projectId, ProfileReq req) {
         if (req.getSourceKind() == null) {
             throw new BadRequestException("Say what this profile reads from.");
         }
-        if (req.getSourceKind().isDatabase()) {
+        if (SourceKind.valueOf(req.getSourceKind()).isDatabase()) {
             if (req.getSourceConnectionId() == null) {
                 throw new BadRequestException("A database profile needs a source connection.");
             }
@@ -456,8 +339,6 @@ public class ProfileService {
                 projectId, requireProfile(projectId, id).getDestinationConnectionId(), tableName);
     }
 
-    // --- shared helpers, used by MappingService too -----------------------------------------
-
     /**
      * Loads a profile, refusing one from another project and one whose connections the caller
      * cannot reach. All three fail the same way a missing row does - whether it exists somewhere
@@ -475,18 +356,6 @@ public class ProfileService {
         return profile;
     }
 
-    /**
-     * The same load <b>without</b> the caller-reachability check, for the migration engine.
-     *
-     * <p>Not a loosening of the rule - a relocation of it. The reachability check asks "may the
-     * person making this request point a migration at these connections", and it is answered when a
-     * run is <em>started</em>, on the request thread, by {@link #requireProfile}. The engine picks
-     * the run up later on a background thread where there is no request and no current user, so
-     * asking again there cannot mean anything: {@code AuthenticatedUser} is request-scoped, and
-     * dereferencing it off a request thread throws rather than denying.</p>
-     *
-     * <p>Only the engine may call this, and only for a run whose start was already authorised.</p>
-     */
     public MigrationProfile loadProfile(Long projectId, Long id) {
         // This low-level loader is also used by the asynchronous migration executor. It must not
         // touch request-scoped authentication; callers handling HTTP requests use requireProfile()
@@ -505,14 +374,6 @@ public class ProfileService {
         profileRepository.save(profile);
     }
 
-    /**
-     * Table mappings with their column counts and joined sources, in three queries rather than
-     * three per row.
-     *
-     * <p>Takes the profile rather than its id because the key strategy is a fallback: a mapping
-     * that has not chosen one does whatever the profile says, and resolving that here means the
-     * screen and the engine read one answer instead of each re-deriving it.</p>
-     */
     public List<TableMappingRes> listTableMappings(MigrationProfile profile) {
         Long profileId = profile.getId();
         Map<Long, long[]> counts = new HashMap<>();
@@ -525,37 +386,16 @@ public class ProfileService {
         List<TableMappingRes> result = new ArrayList<>();
         for (ProfileTableMapping mapping : tableMappingRepository.findByProfile(profileId)) {
             long[] count = counts.getOrDefault(mapping.getId(), new long[]{0L, 0L});
-            result.add(TableMappingRes.builder()
-                    .id(mapping.getId())
-                    .profileId(mapping.getProfileId())
-                    .sourceSchema(mapping.getSourceSchema())
-                    .sourceTable(mapping.getSourceTable())
-                    .destinationSchema(mapping.getDestinationSchema())
-                    .destinationTable(mapping.getDestinationTable())
-                    .included(mapping.isIncluded())
-                    .executionOrder(mapping.getExecutionOrder())
-                    .columnCount(count[0])
-                    .includedColumnCount(count[1])
-                    .writeMode(mapping.getWriteMode())
-                    .keyColumns(mapping.getKeyColumns())
-                    .duplicateAction(mapping.getDuplicateAction())
-                    .resetSequence(mapping.isResetSequence())
-                    .detectDuplicateRows(mapping.isDetectDuplicateRows())
-                    .validateForeignKeys(mapping.isValidateForeignKeys())
-                    .reconcileChecksumColumn(mapping.getReconcileChecksumColumn())
-                    .logicalEntity(mapping.getLogicalEntity())
-                    .sourceBusinessKey(mapping.getSourceBusinessKey())
-                    .keyStrategy(mapping.getKeyStrategy())
-                    .effectiveKeyStrategy(mapping.getKeyStrategy() == null
-                            ? profile.getKeyStrategy() : mapping.getKeyStrategy())
-                    .keySourceColumn(mapping.getKeySourceColumn())
-                    .sourceJoins(joins.getOrDefault(mapping.getId(), List.of()))
-                    .build());
+            TableMappingRes mappedTableMappingRes = nullAwareBeanUtils.copy(mapping, TableMappingRes::new);
+            mappedTableMappingRes.setColumnCount(count[0]);
+            mappedTableMappingRes.setIncludedColumnCount(count[1]);
+            mappedTableMappingRes.setEffectiveKeyStrategy(mapping.getKeyStrategy() == null
+                            ? profile.getKeyStrategy() : mapping.getKeyStrategy());
+            mappedTableMappingRes.setSourceJoins(joins.getOrDefault(mapping.getId(), List.of()));
+            result.add(mappedTableMappingRes);
         }
         return result;
     }
-
-    // --- internals ---------------------------------------------------------------------------
 
     /**
      * What stands between this profile and being runnable, in the words the wizard shows. Computed
@@ -598,15 +438,6 @@ public class ProfileService {
         return blockers;
     }
 
-    /**
-     * What the cross-table identity configuration still owes (docs/RELATIONSHIPS.md §2, §3).
-     *
-     * <p>These are reported here rather than refused on save because every one of them is a
-     * legitimate half-finished state. Excluding a table mapping while its entity is still
-     * referenced, or referencing an entity before the mapping that produces it has been included,
-     * is how someone works through a profile a table at a time. What must not happen is running
-     * it: a reference resolving to nothing does not fail once, it fails on every row.</p>
-     */
     private List<String> identityBlockers(MigrationProfile profile, List<TableMappingRes> included) {
         List<ProfileLookupRule> rules = lookupRuleRepository.findByProfile(profile.getId()).stream()
                 .filter(rule -> rule.getResolveVia() == ResolveVia.IDENTITY_MAP)
@@ -648,57 +479,6 @@ public class ProfileService {
             return;
         }
         connectionService.requireReachableConnection(projectId, connectionId);
-    }
-
-    private ProfileRes toRes(MigrationProfile profile, List<TableMappingRes> tables) {
-        DbConnection source = EntityLookupUtil.findByIdOrNull(
-                dbConnectionRepository, profile.getSourceConnectionId());
-        DbConnection destination = EntityLookupUtil.findByIdOrNull(
-                dbConnectionRepository, profile.getDestinationConnectionId());
-
-        return ProfileRes.builder()
-                .id(profile.getId())
-                .projectId(profile.getProjectId())
-                .code(profile.getCode())
-                .name(profile.getName())
-                .description(profile.getDescription())
-                .sourceKind(profile.getSourceKind())
-                .sourceConnectionId(profile.getSourceConnectionId())
-                .excelSourceId(profile.getExcelSourceId())
-                .sourceConnectionName(source == null ? null : source.getName())
-                .sourceEnvironmentName(environmentNameOf(source))
-                .destinationConnectionId(profile.getDestinationConnectionId())
-                .destinationConnectionName(destination == null ? null : destination.getName())
-                .destinationEnvironmentName(environmentNameOf(destination))
-                .destinationProduction(isProduction(destination))
-                .status(profile.getStatus())
-                .version(profile.getVersion())
-                .keyStrategy(profile.getKeyStrategy())
-                .batchSize(profile.getBatchSize())
-                .maxRetries(profile.getMaxRetries())
-                .retryDelaySeconds(profile.getRetryDelaySeconds())
-                .tableCount(tables.size())
-                .includedTableCount(tables.stream().filter(TableMappingRes::isIncluded).count())
-                .build();
-    }
-
-    /** Whether this connection's environment is marked production (§23). */
-    private boolean isProduction(DbConnection connection) {
-        if (connection == null) {
-            return false;
-        }
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, connection.getEnvironmentId());
-        return environment != null && environment.isProduction();
-    }
-
-    private String environmentNameOf(DbConnection connection) {
-        if (connection == null) {
-            return null;
-        }
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, connection.getEnvironmentId());
-        return environment == null ? null : environment.getName();
     }
 
     /** Checks soft-deleted rows too - the unique constraint covers them. */

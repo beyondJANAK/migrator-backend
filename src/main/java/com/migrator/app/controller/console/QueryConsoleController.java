@@ -24,14 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * The SQL console.
- *
- * <p>Every endpoint is gated on VIEW of {@code SQL_CONSOLE} in the project, which is only
- * permission to <em>open</em> a console. What may actually be run through it is decided per
- * statement inside {@link QueryConsoleService}, because a single request can carry a SELECT and a
- * DROP, and one annotation cannot tell them apart.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Console.CONSOLE_URL)

@@ -1,11 +1,25 @@
 package com.migrator.app.service.migration;
 
+import com.migrator.app.dto.res.connection.SchemaColumnRes;
+import com.migrator.app.dto.res.profile.TableMappingRes;
+import com.migrator.app.entity.connection.DbConnection;
+import com.migrator.app.enums.profile.DuplicateAction;
+import com.migrator.app.enums.profile.WriteMode;
+import com.migrator.app.service.connection.DynamicDataSourceService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import java.sql.SQLException;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Runs only against an explicitly supplied disposable PostgreSQL database. */
@@ -51,7 +65,7 @@ class PostgresRecoveryTest {
     }
     @Test void canonicalKeysAndPrintableRollbackMarkerCanBePersisted() {
         var identity=new IdentityMapService(null);
-        String encoded=identity.text(java.util.Arrays.asList(null,"", "\\u001f", "\u001f", "\u0000"));
+        String encoded=identity.text(Arrays.asList(null,"", "\\u001f", "\u001f", "\u0000"));
         jdbc.execute("create table if not exists public.identity_encoding(value text)");
         jdbc.update("insert into public.identity_encoding(value) values (?)",encoded);
         jdbc.update("insert into public.identity_encoding(value) values (?)",IdentityMapService.ROLLBACK_ENTITY_PREFIX+"table");
@@ -71,18 +85,18 @@ class PostgresRecoveryTest {
     }
 
     @Test void batchUsesSavepointsSoDuplicateSkipDoesNotPoisonLaterRows() {
-        var pools=org.mockito.Mockito.mock(com.migrator.app.service.connection.DynamicDataSourceService.class);
-        org.mockito.Mockito.when(pools.jdbcTemplate(org.mockito.ArgumentMatchers.any())).thenReturn(jdbc);
+        var pools=Mockito.mock(DynamicDataSourceService.class);
+        Mockito.when(pools.jdbcTemplate(ArgumentMatchers.any())).thenReturn(jdbc);
         var writer=new DestinationWriter(pools);
-        var mapping=com.migrator.app.dto.res.profile.TableMappingRes.builder().id(22L).destinationTable("recovery_test")
-            .writeMode(com.migrator.app.enums.profile.WriteMode.INSERT).duplicateAction(com.migrator.app.enums.profile.DuplicateAction.SKIP).build();
-        var schema=java.util.List.of(com.migrator.app.dto.res.connection.SchemaColumnRes.builder().columnName("id").dataType("bigint").primaryKey(true).build(),
-            com.migrator.app.dto.res.connection.SchemaColumnRes.builder().columnName("value").dataType("text").build());
-        var session=writer.open(com.migrator.app.entity.connection.DbConnection.builder().schemaName("public").build(),mapping,java.util.List.of("value"),schema).execution(execution);
+        var mapping=TableMappingRes.builder().id(22L).destinationTable("recovery_test")
+            .writeMode(WriteMode.INSERT).duplicateAction(DuplicateAction.SKIP).build();
+        var schema=List.of(SchemaColumnRes.builder().columnName("id").dataType("bigint").primaryKey(true).build(),
+            SchemaColumnRes.builder().columnName("value").dataType("text").build());
+        var session=writer.open(DbConnection.builder().schemaName("public").build(),mapping,List.of("value"),schema).execution(execution);
         session.batch(()->{
-            session.sourceKey("one"); assertFalse(session.write(java.util.Map.of("value",execution)).skipped());
-            session.sourceKey("two"); assertTrue(session.write(java.util.Map.of("value",execution)).skipped());
-            session.sourceKey("three"); assertFalse(session.write(java.util.Map.of("value",execution+"-next")).skipped());
+            session.sourceKey("one"); assertFalse(session.write(Map.of("value",execution)).skipped());
+            session.sourceKey("two"); assertTrue(session.write(Map.of("value",execution)).skipped());
+            session.sourceKey("three"); assertFalse(session.write(Map.of("value",execution+"-next")).skipped());
             return null;
         });
         assertEquals(2,ledger.count(execution,22));
@@ -99,7 +113,7 @@ class PostgresRecoveryTest {
         try(var connection=jdbc.getDataSource().getConnection()) {
             connection.setReadOnly(true); connection.setAutoCommit(false);
             try(var statement=connection.createStatement()) {
-                var exception=assertThrows(java.sql.SQLException.class,()->statement.execute("WITH x AS (DELETE FROM public.recovery_test RETURNING *) SELECT * FROM x"));
+                var exception=assertThrows(SQLException.class,()->statement.execute("WITH x AS (DELETE FROM public.recovery_test RETURNING *) SELECT * FROM x"));
                 assertEquals("25006",exception.getSQLState());
             } finally { connection.rollback(); }
         }

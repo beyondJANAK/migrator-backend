@@ -8,7 +8,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/** What a dry run found in one table pairing (Project_Requirement.md §14). */
 @Getter
 @Setter
 @Builder

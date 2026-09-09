@@ -1,14 +1,9 @@
 package com.migrator.app.service.account;
 
-import com.migrator.app.enums.rbac.ModuleCode;
-import com.migrator.app.core.exception.AccessDeniedException;
 import com.migrator.app.core.security.permission.PermissionChecker;
 import com.migrator.app.dto.res.rbac.PermissionGrant;
-import com.migrator.app.entity.rbac.UserRole;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.mapper.rbac.PermissionMapper;
-import com.migrator.app.repo.project.ProjectMemberRepository;
-import com.migrator.app.repo.rbac.UserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.ScanOptions;
@@ -23,33 +18,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
-/**
- * Single source of truth for "may this user do X". Every permission decision - the init payload the
- * frontend renders from, and the server-side guard that actually enforces it - resolves through
- * here, so the two can never disagree.
- *
- * <p>Two questions, deliberately kept apart:</p>
- * <ul>
- *   <li><b>What may they do?</b> Their roles say so, and roles are app-wide. A role grants
- *       {@code VIEW/CREATE/UPDATE/DELETE} per module, edited once on the Roles screen - never
- *       restated per project.</li>
- *   <li><b>Where does it apply?</b> Project membership says so. A user reaches a project only if
- *       assigned to it, and only the environments their assignment covers.</li>
- * </ul>
- *
- * <p>A PROJECT-scope check is therefore the <b>conjunction</b>: the role must grant the action
- * <i>and</i> the membership must reach the target. An administrator - anyone holding
- * {@code PROJECTS:VIEW} at system level, i.e. whoever administers the set of projects - bypasses
- * the membership half, since being enrolled by hand in every project to administer it would defeat
- * the point.</p>
- *
- * <p>Only the role half is cached in Redis: it is the part that costs a join, and it is keyed by
- * user alone now that it no longer varies by project. Membership is a single indexed existence
- * check. Cache entries are short-lived <i>and</i> explicitly evicted whenever roles or grants
- * change, so a revocation takes effect immediately rather than after a TTL.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -62,8 +31,6 @@ public class PermissionService implements PermissionChecker {
     /** Written when a user genuinely has no grants, so an empty result still caches (no stampede). */
     private static final String EMPTY_MARKER = "-";
 
-    private final UserRoleRepository userRoleRepository;
-    private final ProjectMemberRepository projectMemberRepository;
     private final PermissionMapper permissionMapper;
     private final StringRedisTemplate redisTemplate;
 
@@ -72,15 +39,6 @@ public class PermissionService implements PermissionChecker {
         return resolveCached(userId);
     }
 
-    /**
-     * Backs {@code hasPermission(...)} in {@code @PreAuthorize} via
-     * {@link com.migrator.app.core.security.permission.AppPermissionEvaluator}.
-     *
-     * <p>A module and an action, and nothing else. Where that grant applies - which projects the
-     * user may open - is {@code ProjectAccessService}'s question, enforced on the URL rather than
-     * folded in here. They were one method once, and the conflation is what made "does this role
-     * grant CONNECTIONS:VIEW" un-answerable without also naming a project.</p>
-     */
     @Override
     public boolean hasPermission(Long userId, String moduleCode, PermissionAction action) {
         return holdsGrant(userId, moduleCode, action);
@@ -91,15 +49,9 @@ public class PermissionService implements PermissionChecker {
         return moduleCode + SEPARATOR + action.name();
     }
 
-    /** Raw grants for building the init payload (needs the module code grouping, not a flat set). */
+    /** Resolves active assignments and grants for authorization cache refreshes. */
     public List<PermissionGrant> resolveGrants(Long userId) {
-        List<Long> roleIds = userRoleRepository.findRoles(userId).stream()
-                .map(UserRole::getRoleId).distinct().toList();
-        if (roleIds.isEmpty()) {
-            return List.of();
-        }
-        String roleIdList = roleIds.stream().map(String::valueOf).collect(Collectors.joining(VALUE_DELIMITER));
-        return permissionMapper.findGrants(roleIdList);
+        return permissionMapper.findGrants(userId);
     }
 
     /** Call after changing a single user's roles. */

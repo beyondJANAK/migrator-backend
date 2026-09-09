@@ -8,13 +8,6 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
-/**
- * The failed-record history.
- *
- * <p>Plain {@code JpaRepository} rather than {@code GenericRepo}: the base repository's whole
- * purpose is soft delete, and these rows are never deleted at all. Inheriting an
- * {@code is_active = false} they would never use would only make the history look optional.</p>
- */
 @Repository
 public interface MigrationRecordEventRepository extends JpaRepository<MigrationRecordEvent, Long> {
 

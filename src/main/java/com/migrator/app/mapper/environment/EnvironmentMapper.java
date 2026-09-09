@@ -1,27 +1,18 @@
 package com.migrator.app.mapper.environment;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.environment.EnvironmentPickRes;
 import com.migrator.app.dto.res.environment.EnvironmentRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface EnvironmentMapper {
 
-    /**
-     * A project's environments, filtered to what the caller may see.
-     *
-     * <p>The visibility branch lives in SQL so this stays one query: a caller assigned to the whole
-     * project (or administering projects app-wide) sees every environment, while a member assigned
-     * to particular environments sees only those. Disabled environments are returned - the screen greys them out rather than
-     * hiding them, since hiding one would look identical to it having been deleted.</p>
-     */
     @Select("""
             select e.id            as id,
                    e.project_id    as projectId,
@@ -77,9 +68,19 @@ public interface EnvironmentMapper {
                                  and (pm.environment_id is null or pm.environment_id = e.id)))
             order by e.display_order, e.name
             """)
-    Page<EnvironmentPickRes> pickEnvironments(@Param("projectId") Long projectId,
-                                              @Param("userId") Long userId,
-                                              @Param("seesAll") boolean seesAll,
-                                              @Param("searchValue") String searchValue,
-                                              Page<EnvironmentPickRes> page);
+    Page<EnvironmentPickRes> pickEnvironments(Long projectId, Long userId, boolean seesAll, String searchValue, Page<EnvironmentPickRes> page);
+    @Select("""
+            select id, project_id, code, name, description, display_order, enabled, production
+            from environments where id = #{id} and is_active = true
+            """)
+    Optional<EnvironmentRes> getEnvironmentById(Long id);
+    @Select("""
+            select e.id, e.name from environments e
+            where e.project_id = #{projectId} and e.is_active = true and e.enabled = true
+              and (#{seesAll} = true or exists (
+                  select 1 from project_members pm where pm.user_id = #{userId}
+                    and pm.environment_id = e.id and pm.is_active = true))
+            order by e.display_order, e.name
+            """)
+    List<DropdownRes> getAccessibleOptions(Long projectId, Long userId, boolean seesAll);
 }

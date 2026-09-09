@@ -10,13 +10,6 @@ import java.util.Optional;
 @Repository
 public interface SystemMetadataRepository extends GenericRepo<SystemMetadata, Long> {
 
-    /**
-     * The one row, if it exists.
-     *
-     * <p>{@code order by id} and {@code limit 1} rather than trusting there to be exactly one: the
-     * singleton is a rule the service keeps, not one the schema enforces, and a query that returned
-     * two rows would throw here rather than on the screen that needed a name.</p>
-     */
     @Query(value = """
             select * from system_metadata m
             where m.is_active = true

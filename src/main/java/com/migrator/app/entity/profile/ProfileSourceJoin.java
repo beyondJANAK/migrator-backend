@@ -17,21 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * A second source table joined into one table mapping (docs/RELATIONSHIPS.md §5).
- *
- * <p>The shape this exists for is widening: {@code users} + {@code user_profiles} becoming one
- * {@code people} row. Without it the only way to express that is two independent mappings - an
- * insert and then an update keyed on something shared - and that fails in four ways: a NOT NULL
- * destination column fed by the second source breaks the first insert, validation runs per pass so
- * a required-value rule fires against a row that is not finished yet, every row costs two round
- * trips, and the two passes each claim destination columns that only one of them can own.</p>
- *
- * <p>With a join the row is composed in one read and validated once, complete. Columns from the
- * joined table are named {@code alias.column} in the column mappings, which is also why
- * {@link #alias} is required rather than optional: {@code id} is ambiguous the moment there are two
- * tables, and a mapping that silently picks one of them is the failure this is meant to remove.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -42,8 +27,7 @@ import lombok.Setter;
 public class ProfileSourceJoin extends AuditActiveEntity {
 
     @Id
-    @SequenceGenerator(name = "profile_source_join_seq_gen",
-            sequenceName = "profile_source_join_seq", allocationSize = 1)
+    @SequenceGenerator(name = "profile_source_join_seq_gen", sequenceName = "profile_source_join_seq", allocationSize = 1)
     @GeneratedValue(generator = "profile_source_join_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 

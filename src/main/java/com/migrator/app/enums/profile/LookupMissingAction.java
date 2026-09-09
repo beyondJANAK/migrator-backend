@@ -1,12 +1,5 @@
 package com.migrator.app.enums.profile;
 
-/**
- * What happens when a foreign-key lookup finds nothing (Project_Requirement.md §11).
- *
- * <p>All five of the spec's options, because they are genuinely different decisions and which one
- * is right depends entirely on the data. A missing country code is a data-quality problem worth
- * failing over; a missing optional referral source is worth a null and a note.</p>
- */
 public enum LookupMissingAction {
 
     /** Do not migrate this row at all; count it as skipped. */

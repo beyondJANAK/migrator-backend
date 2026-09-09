@@ -25,11 +25,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Project administration (Project_Requirement.md §2). Gated on the PROJECTS module, which is
- * SYSTEM-scope - managing the set of projects is an app-level act, unlike the PROJECT-scope modules
- * (environments, connections, migrations) that live inside one.
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Project.PROJECTS_URL)

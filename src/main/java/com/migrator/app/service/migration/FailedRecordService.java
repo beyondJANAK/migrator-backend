@@ -11,6 +11,7 @@ import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.ExcelUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.migration.CorrectRecordReq;
 import com.migrator.app.dto.req.migration.FailedRecordFilterReq;
@@ -18,7 +19,6 @@ import com.migrator.app.dto.req.migration.RecordSelectionReq;
 import com.migrator.app.dto.res.migration.CorrectionImportRes;
 import com.migrator.app.dto.res.migration.FailedQueueSummaryRes;
 import com.migrator.app.dto.res.migration.FailedRecordRes;
-import com.migrator.app.dto.res.migration.RecordEventRes;
 import com.migrator.app.dto.res.migration.RunFailureSummaryRes;
 import com.migrator.app.entity.migration.MigrationFailedRecord;
 import com.migrator.app.entity.migration.MigrationRecordEvent;
@@ -28,12 +28,12 @@ import com.migrator.app.enums.migration.FailureKind;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.enums.migration.RecordEventType;
 import com.migrator.app.mapper.migration.MigrationFailedRecordMapper;
-import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
-import com.migrator.app.service.profile.ProfileService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.access.RunAccess;
+import com.migrator.app.service.profile.ProfileService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,23 +51,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * The failed-record queue (Project_Requirement.md §16).
- *
- * <p>Reading it, correcting it, discarding from it, and moving it in and out of a spreadsheet.
- * Retrying is {@link FailedRecordRetryService}, which is a different thing: everything here is
- * bookkeeping on this platform's own tables, while a retry writes to somebody's database.</p>
- *
- * <p>Two rules hold throughout and are worth stating once. <b>The source database is never
- * written to</b> - a correction lives on the failed record, and the retry reads it in preference to
- * the original. And <b>nothing is ever deleted</b>: a discarded record keeps its payload, its error
- * and its history, because "we decided not to migrate these four hundred rows" is a fact somebody
- * will need to produce evidence for long after everyone has forgotten deciding it.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class FailedRecordService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     /** The failure kinds the header names. The full breakdown is the list itself. */
     private static final int TOP_FAILURE_LIMIT = 10;
@@ -93,30 +82,24 @@ public class FailedRecordService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
-    private final com.migrator.app.service.access.RunAccess runAccess;
+    private final RunAccess runAccess;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
     private final MigrationFailedRecordMapper failedRecordMapper;
-    private final UserRepository userRepository;
     private final ProfileService profileService;
     private final ObjectMapper objectMapper;
     private final String className = this.getClass().getName();
-
-    // --- reading ---------------------------------------------------------------------------------
 
     public PaginatedRes<FailedRecordRes> list(Long projectId, Long runId,
                                               FailedRecordFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
-        return PaginatedResHandler.getPaginatedData(failedRecordMapper.getRecords(
-                runId,
-                req.getStatus() == null ? "" : req.getStatus().name(),
-                req.getFailureKind() == null ? "" : req.getFailureKind().name(),
-                req.getErrorCategory() == null ? "" : req.getErrorCategory().name(),
-                req.getDestinationTable() == null ? "" : req.getDestinationTable(),
-                req.getSearchValue(),
-                req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(
+                failedRecordMapper.getRecords(
+                        runId, req.getStatus(), req.getFailureKind(), req.getErrorCategory(), req.getDestinationTable(), req.getSearchValue(), req.getPagination()
+                )
+        );
     }
 
     /** One record with its payloads and its whole history - the detail panel's single read. */
@@ -130,7 +113,7 @@ public class FailedRecordService {
         res.setSourcePayload(record.getSourcePayload());
         res.setCorrectedPayload(record.getCorrectedPayload());
         res.setTransformedPayload(record.getTransformedPayload());
-        res.setEvents(events(recordId));
+        res.setEvents(failedRecordMapper.getRecordEvents(recordId));
         return res;
     }
 
@@ -145,35 +128,23 @@ public class FailedRecordService {
         }
         List<RunFailureSummaryRes> topFailures = new ArrayList<>();
         for (Object[] row : failedRecordRepository.summariseByRun(runId, TOP_FAILURE_LIMIT)) {
-            topFailures.add(RunFailureSummaryRes.builder()
-                    .category(row[0] == null ? null
-                            : MigrationErrorCategory.valueOf(String.valueOf(row[0])))
-                    .columnName(row[1] == null ? null : String.valueOf(row[1]))
-                    .message(row[2] == null ? null : String.valueOf(row[2]))
-                    .occurrences(((Number) row[3]).longValue())
-                    .build());
+            topFailures.add(new RunFailureSummaryRes(
+                    row[0] == null ? null
+                            : MigrationErrorCategory.valueOf(String.valueOf(row[0])),
+                    row[1] == null ? null : String.valueOf(row[1]),
+                    row[2] == null ? null : String.valueOf(row[2]),
+                    ((Number) row[3]).longValue()));
         }
-        return FailedQueueSummaryRes.builder()
-                .open(counts.getOrDefault(FailedRecordStatus.OPEN.name(), 0L))
-                .resolved(counts.getOrDefault(FailedRecordStatus.RESOLVED.name(), 0L))
-                .discarded(counts.getOrDefault(FailedRecordStatus.DISCARDED.name(), 0L))
-                .blockedByDependency(
-                        failedRecordRepository.countRetryable(runId, FailureKind.DEPENDENCY.name()))
-                .tables(failedRecordRepository.findTables(runId))
-                .topFailures(topFailures)
-                .build();
+        return new FailedQueueSummaryRes(
+                counts.getOrDefault(FailedRecordStatus.OPEN.name(), 0L),
+                counts.getOrDefault(FailedRecordStatus.RESOLVED.name(), 0L),
+                counts.getOrDefault(FailedRecordStatus.DISCARDED.name(), 0L),
+                failedRecordRepository.countRetryable(runId, FailureKind.DEPENDENCY.name()),
+                failedRecordRepository.findTables(runId),
+                topFailures
+        );
     }
 
-    // --- correcting ------------------------------------------------------------------------------
-
-    /**
-     * Edits one record's source payload.
-     *
-     * <p>Merged over what is stored rather than replacing it, so a screen that failed to render one
-     * field cannot silently erase it. The result is written to {@code correctedPayload} and the
-     * original is left exactly as it was - a correction that made things worse has to remain
-     * visible, or the history is only the flattering half.</p>
-     */
     @Transactional
     public FailedRecordRes correct(Long projectId, Long runId, Long recordId, CorrectRecordReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -206,24 +177,19 @@ public class FailedRecordService {
         record.setCorrectedAt(LocalDateTime.now());
         failedRecordRepository.save(record);
 
-        eventRepository.save(MigrationRecordEvent.builder()
-                .failedRecordId(recordId)
-                .runId(runId)
-                .eventType(RecordEventType.CORRECTED)
-                .detail(detail(req.getNote(), req.getValues()))
-                .payload(json)
-                .build());
+        eventRepository.save(
+                MigrationRecordEvent.builder()
+                        .failedRecordId(recordId)
+                        .runId(runId)
+                        .eventType(RecordEventType.CORRECTED)
+                        .detail(detail(req.getNote(), req.getValues()))
+                        .payload(json)
+                        .build()
+        );
 
         return get(projectId, runId, recordId);
     }
 
-    /**
-     * §16 "Skip" - records deliberately abandoned.
-     *
-     * <p>Kept rather than deleted, with the reason attached. A queue that empties because somebody
-     * discarded four hundred rows must be able to say so afterwards; one that empties because the
-     * rows vanished cannot be told from one that succeeded.</p>
-     */
     @Transactional
     public int discard(Long projectId, Long runId, RecordSelectionReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -266,43 +232,28 @@ public class FailedRecordService {
             }
             record.setStatus(FailedRecordStatus.OPEN);
             record.setDiscardReason(null);
-            events.add(MigrationRecordEvent.builder()
-                    .failedRecordId(record.getId())
-                    .runId(runId)
-                    .eventType(RecordEventType.REOPENED)
-                    .detail(req.getReason())
-                    .build());
+            events.add(
+                    MigrationRecordEvent.builder()
+                            .failedRecordId(record.getId())
+                            .runId(runId)
+                            .eventType(RecordEventType.REOPENED)
+                            .detail(req.getReason())
+                            .build());
         }
         failedRecordRepository.saveAll(records);
         eventRepository.saveAll(events);
         return events.size();
     }
 
-    // --- the spreadsheet round trip --------------------------------------------------------------
-
-    /**
-     * §16 - the queue as a spreadsheet, one sheet per destination table.
-     *
-     * <p>Per table because the payload columns differ per table, and a single sheet holding the
-     * union of every table's columns would be mostly blank and impossible to edit. Each sheet's
-     * columns are the union of what its own records actually carry, so a table whose rows have the
-     * same shape - which is nearly all of them - produces a sheet that reads like the source data.
-     * </p>
-     *
-     * <p>The exported file is the file {@link #importCorrections} accepts back. Nothing has to be
-     * kept or reformatted; edit the values and upload it.</p>
-     */
     public byte[] export(Long projectId, Long runId, FailedRecordFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
         requireRun(projectId, runId);
 
-        List<MigrationFailedRecord> records = failedRecordRepository.findForExport(runId,
-                req.getStatus() == null ? "" : req.getStatus().name(),
-                req.getFailureKind() == null ? "" : req.getFailureKind().name(),
-                req.getErrorCategory() == null ? "" : req.getErrorCategory().name(),
-                req.getDestinationTable() == null ? "" : req.getDestinationTable(),
-                MAX_EXPORT_ROWS);
+        List<MigrationFailedRecord> records = failedRecordRepository.findForExport(
+                runId, req.getStatus(), req.getFailureKind(), req.getErrorCategory(), req.getDestinationTable(), MAX_EXPORT_ROWS
+        );
+
         if (records.isEmpty()) {
             throw new BadRequestException("No failed records match those filters, so there is "
                     + "nothing to export.");
@@ -349,22 +300,6 @@ public class FailedRecordService {
         return ExcelUtil.write(sheets);
     }
 
-    /**
-     * §16 - corrections uploaded in bulk.
-     *
-     * <p>Matched on {@code #id}, not on the source key. Source keys are not unique across tables and
-     * a run can hold two failures for the same key from two different attempts; the record id is the
-     * only thing that identifies one row of the queue.</p>
-     *
-     * <p><b>It does not retry.</b> Importing four thousand corrections and immediately writing them
-     * to a production database on the strength of one file upload is not a thing that should happen
-     * by accident - the corrections land in the queue, where they can be looked at, and retrying is
-     * a separate deliberate act.</p>
-     *
-     * <p>Rows identical to what is already stored are counted as unchanged rather than corrected.
-     * Most of an exported file comes back untouched, and marking every row as corrected would make
-     * "who changed this" unanswerable for the three rows that actually were.</p>
-     */
     @Transactional
     public CorrectionImportRes importCorrections(Long projectId, Long runId, MultipartFile file) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -448,14 +383,16 @@ public class FailedRecordService {
                 record.setCorrectedPayload(json);
                 record.setCorrectedAt(LocalDateTime.now());
                 changed.add(record);
-                events.add(MigrationRecordEvent.builder()
-                        .failedRecordId(record.getId())
-                        .runId(runId)
-                        .eventType(RecordEventType.IMPORTED)
-                        .detail("Corrected from " + file.getOriginalFilename()
-                                + ", sheet \"" + sheet.name() + "\" row " + rowNumber + ".")
-                        .payload(json)
-                        .build());
+                events.add(
+                        MigrationRecordEvent.builder()
+                                .failedRecordId(record.getId())
+                                .runId(runId)
+                                .eventType(RecordEventType.IMPORTED)
+                                .detail("Corrected from " + file.getOriginalFilename()
+                                        + ", sheet \"" + sheet.name() + "\" row " + rowNumber + ".")
+                                .payload(json)
+                                .build()
+                );
                 corrected++;
             }
         }
@@ -472,14 +409,6 @@ public class FailedRecordService {
                 .build();
     }
 
-    // --- internals -------------------------------------------------------------------------------
-
-    /**
-     * The records a selection names, or every open one in the run when it names none.
-     *
-     * <p>The same shape "retry all" uses, so the three bulk actions agree on what "all" means rather
-     * than each having its own idea of it.</p>
-     */
     private List<MigrationFailedRecord> selected(Long runId, RecordSelectionReq req) {
         if (req.getRecordIds() == null || req.getRecordIds().isEmpty()) {
             return failedRecordRepository.findByRun(runId,
@@ -488,38 +417,6 @@ public class FailedRecordService {
         return failedRecordRepository.findByIds(req.getRecordIds(), runId);
     }
 
-    private List<RecordEventRes> events(Long recordId) {
-        List<MigrationRecordEvent> events = eventRepository.findByRecord(recordId);
-        Map<Long, String> names = new HashMap<>();
-        for (MigrationRecordEvent event : events) {
-            if (event.getCreatedBy() != null) {
-                names.computeIfAbsent(event.getCreatedBy(), id -> userRepository
-                        .findInActiveById(id)
-                        .map(user -> user.getUsername())
-                        .orElse(null));
-            }
-        }
-        return events.stream()
-                .map(event -> RecordEventRes.builder()
-                        .id(event.getId())
-                        .eventType(event.getEventType())
-                        .detail(event.getDetail())
-                        .payload(event.getPayload())
-                        .occurredAt(event.getCreatedDate())
-                        .actorName(event.getCreatedBy() == null
-                                ? null : names.get(event.getCreatedBy()))
-                        .build())
-                .toList();
-    }
-
-    /**
-     * Two values as a spreadsheet round trip leaves them.
-     *
-     * <p>Compared as text on purpose. Everything coming back from a sheet is a string, while the
-     * stored payload holds whatever JSON typed it as, so {@code 1004} and {@code "1004"} are the
-     * same value that has been through Excel - and treating them as different would mark every
-     * numeric column of an untouched file as corrected.</p>
-     */
     private boolean sameValue(Object stored, Object incoming) {
         String left = stored == null ? "" : String.valueOf(stored).strip();
         String right = incoming == null ? "" : String.valueOf(incoming).strip();
@@ -574,13 +471,6 @@ public class FailedRecordService {
         }
     }
 
-    /**
-     * Loads a run, refusing one from another project.
-     *
-     * <p>Through {@code requireProfile} as well, exactly as the run service does: being able to see
-     * a project is not the same as being able to read the rows that failed to reach its production
-     * database, and a failed record carries the row itself.</p>
-     */
     private MigrationRun requireRun(Long projectId, Long runId) {
         runAccess.require(projectId, runId);
         projectAccess.assertCanAccess(projectId);
@@ -599,26 +489,9 @@ public class FailedRecordService {
     }
 
     private FailedRecordRes toRes(MigrationFailedRecord record) {
-        return FailedRecordRes.builder()
-                .id(record.getId())
-                .runId(record.getRunId())
-                .tableMappingId(record.getTableMappingId())
-                .sourceTable(record.getSourceTable())
-                .destinationTable(record.getDestinationTable())
-                .sourceReference(record.getSourceReference())
-                .errorCategory(record.getErrorCategory())
-                .errorColumn(record.getErrorColumn())
-                .errorMessage(record.getErrorMessage())
-                .errorCode(record.getErrorCode())
-                .failureKind(record.getFailureKind())
-                .status(record.getStatus())
-                .retryCount(record.getRetryCount())
-                .corrected(record.getCorrectedPayload() != null)
-                .lastRetryAt(record.getLastRetryAt())
-                .resolvedAt(record.getResolvedAt())
-                .destinationKey(record.getDestinationKey())
-                .discardReason(record.getDiscardReason())
-                .failedAt(record.getCreatedDate())
-                .build();
+        FailedRecordRes mappedFailedRecordRes = nullAwareBeanUtils.copy(record, FailedRecordRes::new);
+        mappedFailedRecordRes.setCorrected(record.getCorrectedPayload() != null);
+        mappedFailedRecordRes.setFailedAt(record.getCreatedDate());
+        return mappedFailedRecordRes;
     }
 }

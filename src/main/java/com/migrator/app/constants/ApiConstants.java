@@ -2,10 +2,6 @@ package com.migrator.app.constants;
 
 import com.migrator.app.core.constants.GlobalApiConstants;
 
-/**
- * URL constants, one nested class per resource (BACKEND_PROJECT_PATTERN.md §28). Controllers never
- * carry string literals.
- */
 public class ApiConstants extends GlobalApiConstants {
 
     public static class Auth {
@@ -64,6 +60,7 @@ public class ApiConstants extends GlobalApiConstants {
      * profile must not require holding CONNECTIONS:VIEW.
      */
     public static class Profile {
+        public static final String ACTIVATION_BLOCKERS = "/{id}/activation-blockers";
         public static final String PROFILES_URL = API_VERSION + "/projects/{projectId}/profiles";
         public static final String DUPLICATE = "/{id}/duplicate";
         public static final String SOURCE_TABLES = "/{id}/source-tables";
@@ -83,12 +80,13 @@ public class ApiConstants extends GlobalApiConstants {
      * asked <em>about</em> a profile.
      */
     public static class Migration {
+        public static final String RUN_TABLES = "/runs/{runId}/tables";
+        public static final String FAILURE_SUMMARY = "/runs/{runId}/failure-summary";
         public static final String MIGRATIONS_URL = API_VERSION + "/projects/{projectId}/migrations";
         public static final String PREFLIGHT = "/profiles/{profileId}/preflight";
         public static final String DRY_RUN = "/profiles/{profileId}/dry-run";
         public static final String PREVIEW = "/profiles/{profileId}/tables/{tableMappingId}/preview";
 
-        // --- slice 8, runs that really happen ---------------------------------------------------
         public static final String START = "/profiles/{profileId}/start";
         public static final String RUNS = "/runs";
         public static final String RUN = "/runs/{runId}";
@@ -97,7 +95,6 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String CANCEL = "/runs/{runId}/cancel";
         public static final String RELEASE_ID_MAP = "/runs/{runId}/release-identity-map";
 
-        // --- slice 16, undoing a run -------------------------------------------------------------
         /** What a rollback would delete. A read; safe to call on a run that cannot be rolled back. */
         public static final String ROLLBACK_PREVIEW = "/runs/{runId}/rollback/preview";
         /** The delete itself. The only irreversible operation in the platform. */
@@ -121,38 +118,17 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String IMPORT = "/import";
     }
 
-    /**
-     * Excel → PostgreSQL import, the upload half (slice 11).
-     *
-     * <p>There is deliberately no "run" endpoint. A workbook is a source kind on an ordinary
-     * migration profile, so everything after the upload goes through the migration endpoints that
-     * already exist.</p>
-     */
     public static class ExcelImport {
         public static final String EXCEL_URL = API_VERSION + "/projects/{projectId}/excel-sources";
         public static final String SOURCE = "/{sourceId}";
         public static final String PREVIEW = "/{sourceId}/sheets/{sheetName}/preview";
     }
 
-    /**
-     * What this system calls itself — name, logo, address (slice 12).
-     *
-     * <p>Readable by anyone signed in, because the sidebar renders it on every page and every
-     * report export carries it; writable only with {@code SETTINGS:UPDATE}.</p>
-     */
     public static class Settings {
         public static final String METADATA_URL = API_VERSION + "/system-metadata";
         public static final String LOGO = "/logo";
     }
 
-    /**
-     * Reports (slice 12).
-     *
-     * <p>Every report returns <b>data</b>. There is no PDF endpoint: the screen that displays a
-     * report is what prints it, so there is one layout rather than a server-side rendering kept in
-     * step with the browser's by hand. Excel is served here because it is a grid rather than a
-     * rendering, and the writer already exists.</p>
-     */
     public static class Report {
         public static final String REPORTS_URL = API_VERSION + "/projects/{projectId}/reports";
         public static final String SUMMARY = "/runs/{runId}/summary";
@@ -175,11 +151,11 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String PROFILES = "/profiles";
     }
 
-    /**
-     * The dashboard (slice 13). One GET returning the whole screen: the four aggregates on it are
-     * always rendered together and have to describe the same instant.
-     */
     public static class Dashboard {
+        public static final String COUNTS = "/counts";
+        public static final String TREND = "/trend";
+        public static final String PROJECTS = "/projects";
+        public static final String RECENT_RUNS = "/recent-runs";
         public static final String DASHBOARD_URL = API_VERSION + "/dashboard";
     }
 
@@ -189,8 +165,8 @@ public class ApiConstants extends GlobalApiConstants {
      */
     public static class Notification {
         public static final String NOTIFICATIONS_URL = API_VERSION + "/notifications";
-        /** The bell: unread count plus the most recent few, in one read. */
-        public static final String SUMMARY = "/summary";
+        public static final String UNREAD_COUNT = "/unread-count";
+        public static final String LATEST = "/latest";
         public static final String READ = "/read";
         public static final String READ_ALL = "/read-all";
         public static final String DISMISS = "/{id}/dismiss";

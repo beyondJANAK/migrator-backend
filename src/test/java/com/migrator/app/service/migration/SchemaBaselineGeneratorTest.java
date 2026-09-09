@@ -3,6 +3,7 @@ package com.migrator.app.service.migration;
 import jakarta.persistence.Entity;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -24,7 +25,7 @@ class SchemaBaselineGeneratorTest {
             var scanner=new ClassPathScanningCandidateComponentProvider(false);
             scanner.addIncludeFilter(new AnnotationTypeFilter(Entity.class));
             for (var bean:scanner.findCandidateComponents("com.migrator.app.entity")) sources.addAnnotatedClass(Class.forName(bean.getBeanClassName()));
-            try(var factory=sources.buildMetadata().buildSessionFactory()) { org.junit.jupiter.api.Assertions.assertNotNull(factory); }
+            try(var factory=sources.buildMetadata().buildSessionFactory()) { Assertions.assertNotNull(factory); }
         } finally { StandardServiceRegistryBuilder.destroy(registry); }
     }
 }

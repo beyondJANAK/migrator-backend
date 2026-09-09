@@ -1,9 +1,10 @@
 package com.migrator.app.core.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
-import jakarta.annotation.PostConstruct;
+
 import java.util.Set;
 
 /** Fail before serving requests if development credentials were copied into production. */

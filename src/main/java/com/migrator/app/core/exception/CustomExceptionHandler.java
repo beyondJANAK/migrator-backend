@@ -16,6 +16,7 @@ import org.hibernate.query.SyntaxException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -29,11 +30,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-/**
- * Single global exception handler - ported from the reference shared-library with the R2
- * fix already applied: the catch-all returns 500 (not 400), and the DataIntegrityViolation
- * handler guards against a null cause instead of NPE-ing (BACKEND_PROJECT_PATTERN.md §21.2, §30 R2).
- */
 @Slf4j
 @RestControllerAdvice
 public class CustomExceptionHandler extends BaseController {
@@ -65,9 +61,8 @@ public class CustomExceptionHandler extends BaseController {
      * different class from this application's own AccessDeniedException, and without this handler
      * it would fall through to the catch-all below and be reported as a 500.
      */
-    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
-    public ResponseEntity<GlobalApiRes<?>> handleSpringAccessDenied(
-            org.springframework.security.access.AccessDeniedException e) {
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<GlobalApiRes<?>> handleSpringAccessDenied(AccessDeniedException e) {
         HttpStatus httpStatus = HttpStatus.FORBIDDEN;
         log.warn("Access denied: {}", e.getMessage());
         // Deliberately generic: the expression that failed would tell a caller which module/action

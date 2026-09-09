@@ -1,11 +1,11 @@
 package com.migrator.app.seed;
 
-import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.entity.account.User;
 import com.migrator.app.entity.rbac.AppModule;
 import com.migrator.app.entity.rbac.Role;
 import com.migrator.app.entity.rbac.RolePermission;
 import com.migrator.app.entity.rbac.UserRole;
+import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.enums.rbac.ModuleScope;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.repo.account.UserRepository;
@@ -27,14 +27,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Seeds the module catalogue and the bootstrap administrator so the app is usable on a fresh
- * database.
- *
- * <p>Modules are upserted by code every startup (new screens appear automatically as later slices
- * add them). Roles and assignments are only created when missing - an admin's edits to grants are
- * never overwritten by a restart.</p>
- */
 @Slf4j
 @Component
 @Order(1)

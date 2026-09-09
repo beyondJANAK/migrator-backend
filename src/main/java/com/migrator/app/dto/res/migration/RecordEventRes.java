@@ -9,7 +9,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** One entry in a failed record's history (Project_Requirement.md §16). */
 @Getter
 @Setter
 @Builder

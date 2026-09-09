@@ -9,13 +9,6 @@ import lombok.Setter;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The first few rows of a sheet, as they would be read (Project_Requirement.md §7, "Preview Data").
- *
- * <p>Read through the same {@code ExcelSourceReader} a migration uses, not through a separate
- * preview path. That is the point of a preview: if it parsed the file its own way it could show
- * something the run would never produce, which is worse than showing nothing.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -34,11 +27,5 @@ public class SheetPreviewRes {
 
     private long totalRows;
 
-    /**
-     * Rows above the header that were skipped to reach it.
-     *
-     * <p>Reported so a person choosing a header row can see what they are dropping. Silently
-     * discarding the first four rows of somebody's file is not something to do without saying.</p>
-     */
     private int skippedRows;
 }

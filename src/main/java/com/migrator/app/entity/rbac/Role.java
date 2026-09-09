@@ -14,13 +14,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * A dynamic, admin-managed role (Project_Requirement.md §1). Roles are rows, not an enum - what a
- * role can do is defined entirely by its {@link RolePermission} grants.
- *
- * <p>{@link #code} is the stable identifier code refers to (seeders, lookups, anything that must
- * survive a rename); {@link #name} is display text an admin may freely edit.</p>
- */
 @Getter
 @Setter
 @Builder

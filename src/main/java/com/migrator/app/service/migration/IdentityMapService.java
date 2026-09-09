@@ -1,5 +1,7 @@
 package com.migrator.app.service.migration;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migrator.app.entity.migration.MigrationIdMap;
 import com.migrator.app.repo.migration.MigrationIdMapRepository;
 import lombok.RequiredArgsConstructor;
@@ -22,13 +24,6 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class IdentityMapService {
 
-    /**
-     * Rows held in memory per run.
-     *
-     * <p>Parent lookups are heavily skewed - a hundred thousand orders reference a few thousand
-     * customers - so a small cache answers most of them. Bounded because the alternative is holding
-     * a row per migrated entity in the heap, which is the thing the table exists to avoid.</p>
-     */
     private static final int CACHE_SIZE = 20_000;
 
     /** Printable reserved namespace; mapping validation excludes it. */
@@ -36,12 +31,6 @@ public class IdentityMapService {
 
     private final MigrationIdMapRepository idMapRepository;
 
-    /**
-     * A map bound to one run, for the length of it.
-     *
-     * <p>Stateful, and therefore created per run rather than injected: the cache belongs to a run
-     * and a cache shared between two would answer one with the other's keys.</p>
-     */
     public Session open(Long runId, Long resumedFromRunId) {
         return new Session(idMapRepository, runId, resumedFromRunId);
     }
@@ -102,24 +91,6 @@ public class IdentityMapService {
             cache.put(logicalEntity + "|" + businessKeyHash, destinationKey);
         }
 
-        /**
-         * Records a written row that has no identity of its own (roadmap slice 16).
-         *
-         * <p>For mappings that declare no logical entity and no business key. Those are ordinary
-         * table-to-table migrations - most of them - and before this they wrote nothing here at
-         * all, which left rollback with no way to find the rows again. Now every inserted row is
-         * recorded, so a run is undoable whether or not somebody configured cross-table identity for
-         * an unrelated reason.</p>
-         *
-         * <p><b>Write-only.</b> The entity name uses a reserved printable prefix, so {@link #find} can never match one of these and the engine's idempotency
-         * path is untouched. The cache is not written either: these rows are never read back, and
-         * filling a bounded LRU with entries nobody will ask for would evict the parent keys it
-         * exists to hold.</p>
-         *
-         * <p>The cost is real and worth stating: a mapping that recorded nothing now records a row
-         * per inserted row. That is what {@code releaseIdentityMap} is for once a run is settled and
-         * no longer needs to be undoable.</p>
-         */
         public void recordUntracked(String destinationTable, String destinationKey, String keyType) {
             pending.add(MigrationIdMap.builder()
                     .runId(runId)
@@ -155,13 +126,6 @@ public class IdentityMapService {
         }
     }
 
-    /**
-     * A stable hash of the business key tuple.
-     *
-     * <p>SHA-256 rather than {@code String.hashCode}: this is an equality key across millions of
-     * rows, and a 32-bit hash collides in practice at that scale - two different customers sharing a
-     * bucket would have one silently adopt the other's destination key.</p>
-     */
     public String hash(List<String> businessKeyValues) {
         return sha256(text(businessKeyValues));
     }
@@ -170,8 +134,8 @@ public class IdentityMapService {
     public String text(List<String> businessKeyValues) {
         // Versioned JSON preserves nulls, empty leading parts, escapes and tuple boundaries.
         try {
-            return "v2:" + new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(businessKeyValues);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return "v2:" + new ObjectMapper().writeValueAsString(businessKeyValues);
+        } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Cannot encode business key", e);
         }
     }

@@ -18,20 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * How one destination column is filled (Project_Requirement.md §9).
- *
- * <p>The row is keyed by the <b>destination</b> column, not the source, because that is the side
- * that must come out complete: every non-nullable column in the destination needs an answer, while
- * a source column nobody wants simply has no row. It is also what makes merge and split expressible
- * without a second table - a merge is one destination row naming several sources, a split is
- * several destination rows naming the same source with different {@link #splitIndex}es.</p>
- *
- * <p>{@link #mappingType} decides which of the optional fields below are read; the rest are kept
- * rather than cleared, so switching a mapping to Constant to try something and switching back does
- * not lose the column that was there. The service validates only the fields the current type
- * needs.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -42,8 +28,7 @@ import lombok.Setter;
 public class ProfileColumnMapping extends AuditActiveEntity {
 
     @Id
-    @SequenceGenerator(name = "profile_column_mapping_seq_gen",
-            sequenceName = "profile_column_mapping_seq", allocationSize = 1)
+    @SequenceGenerator(name = "profile_column_mapping_seq_gen", sequenceName = "profile_column_mapping_seq", allocationSize = 1)
     @GeneratedValue(generator = "profile_column_mapping_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 
@@ -73,12 +58,10 @@ public class ProfileColumnMapping extends AuditActiveEntity {
     @Builder.Default
     private ColumnMappingType mappingType = ColumnMappingType.DIRECT;
 
-    /** §9 "Skip Columns" - the destination column is left to its own default or null. */
     @Column(name = "included", nullable = false)
     @Builder.Default
     private boolean included = true;
 
-    /** §9 "Constant Values" - written into every row when the type is CONSTANT. */
     @Column(name = "constant_value", columnDefinition = "text")
     private String constantValue;
 
@@ -94,11 +77,9 @@ public class ProfileColumnMapping extends AuditActiveEntity {
     @Column(name = "split_index")
     private Integer splitIndex;
 
-    /** §9 "Expression-based Mapping" - SpEL over the source row, evaluated by the engine. */
     @Column(name = "expression", columnDefinition = "text")
     private String expression;
 
-    /** §9 "Default Values" / "Null handling" - substituted whenever the computed value is null. */
     @Column(name = "default_value", columnDefinition = "text")
     private String defaultValue;
 
@@ -112,16 +93,10 @@ public class ProfileColumnMapping extends AuditActiveEntity {
     @Builder.Default
     private boolean destinationNullable = true;
 
-    /** From destination introspection; drives §10's primary-key handling in slice 6. */
     @Column(name = "destination_primary_key", nullable = false)
     @Builder.Default
     private boolean destinationPrimaryKey = false;
 
-    /**
-     * When this column is written (docs/RELATIONSHIPS.md §4). Deferring is how a cycle - a
-     * self-reference, or two tables pointing at each other - is written at all: insert the row with
-     * this column null, then fill it once every row exists.
-     */
     @Column(name = "resolve_phase", nullable = false, length = 20)
     @Enumerated(EnumType.STRING)
     @Builder.Default

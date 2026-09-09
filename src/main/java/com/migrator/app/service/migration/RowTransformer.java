@@ -16,28 +16,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Runs a column's transformation pipeline over one value (Project_Requirement.md §12).
- *
- * <p>Each step takes what the previous one produced, which is the whole reason the pipeline is a
- * list and not a set of flags - trim then parse-as-date is a different thing from parse-as-date
- * then trim, and only one of them works. A step that fails throws rather than returning null,
- * because "the date did not parse" and "the date was null" are different outcomes and a migration
- * that conflates them writes nulls where it should have reported failures.</p>
- *
- * <p>Most steps work on the value's text rendering; the three parsing steps return a typed value,
- * which is what lets a text source land in a real {@code date} or {@code numeric} column. A parsing
- * step is therefore usually last, and a step after one is applied to its text form again.</p>
- *
- * <p>This is the dry run's transformer and it will be the engine's. One implementation, so a
- * preview cannot promise something the run does not do.</p>
- */
 @Component
 public class RowTransformer {
 
@@ -47,7 +32,7 @@ public class RowTransformer {
      * Parsed expressions, keyed by their text. A pipeline runs per row, and re-parsing the same
      * expression a million times would cost more than everything else here put together.
      */
-    private final Map<String, Expression> expressions = java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>(128, 0.75f, true) {
+    private final Map<String, Expression> expressions = Collections.synchronizedMap(new LinkedHashMap<>(128, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String,Expression> entry) { return size() > 1000; }
     });
 
@@ -80,7 +65,7 @@ public class RowTransformer {
         }
         // Everything else has nothing to do to a null. Uppercasing nothing is nothing, and a
         // parsing step given nothing produces nothing rather than failing - a null source value is
-        // not a data-quality problem, and §13's REQUIRED rule is where that decision belongs.
+
         if (value == null) {
             return null;
         }
@@ -103,8 +88,6 @@ public class RowTransformer {
             case CUSTOM_EXPRESSION -> value;
         };
     }
-
-    // --- the steps that can fail ---------------------------------------------------------------
 
     private String regexReplace(String text, TransformationRes step) {
         try {
@@ -136,11 +119,6 @@ public class RowTransformer {
         return text.substring(start, Math.min(start + length, text.length()));
     }
 
-    /**
-     * §12 "Date format conversion". With no output format the result is a real date value, which is
-     * what a {@code date} or {@code timestamp} destination column wants; with one it is text in
-     * that shape, for a destination that stores dates as strings.
-     */
     private Object toDate(String text, TransformationRes step) {
         String input = orEmpty(step.getPattern()).strip();
         String output = orEmpty(step.getReplacement()).strip();
@@ -178,17 +156,6 @@ public class RowTransformer {
         }
     }
 
-    /**
-     * §12 "Number formatting". Grouping separators, currency symbols and spaces are stripped, since
-     * every one of them is ordinary in an exported number and none of them is part of the value.
-     *
-     * <p>What is deliberately <b>not</b> done is guessing which of {@code .} and {@code ,} is the
-     * decimal point. {@code 1,234} is one thousand two hundred and thirty-four in one locale and
-     * one-and-a-bit in another, and a migration that decides that by inspecting the string will be
-     * right until the row where it is not. The comma is treated as grouping, which is the SQL and
-     * export convention; a source that uses it the other way needs a Replace step first, and the
-     * platform review's locale-explicit cleaning in slice 8 is the proper fix.</p>
-     */
     private Object toNumber(String text, TransformationRes step) {
         String cleaned = text.strip().replaceAll("[\\s,\\u00A0]", "").replaceAll("^[^0-9+\\-.]+", "");
         if (cleaned.isEmpty()) {
@@ -208,10 +175,6 @@ public class RowTransformer {
         }
     }
 
-    /**
-     * §12 "Boolean conversion". Anything not in the true list is false rather than a failure -
-     * a boolean column has two values and there is nowhere for a third answer to go.
-     */
     private Object toBoolean(String text, TransformationRes step) {
         String configured = orEmpty(step.getPattern()).strip();
         Set<String> trueValues = configured.isEmpty()
@@ -220,23 +183,6 @@ public class RowTransformer {
         return trueValues.contains(text.strip().toLowerCase(Locale.ROOT));
     }
 
-    /**
-     * A custom expression (§12), with {@code #value} as the current value and {@code #row} as the
-     * whole source row.
-     *
-     * <p>Evaluated in a {@link SimpleEvaluationContext}, which is the security decision here and
-     * not an incidental one. A full SpEL context resolves {@code T(...)} type references and
-     * constructors, so an expression saved in a profile would be arbitrary code running as the
-     * application - an escalation from "can configure a migration" to "owns the server", including
-     * the key that decrypts every other connection's credentials.</p>
-     *
-     * <p>{@code withInstanceMethods()} is on because without it {@code #value.toUpperCase()} does
-     * not work, and an expression language that cannot call a method is not one anybody would use.
-     * It does not reopen the hole: this context blocks {@code getClass()} specifically, which is
-     * the route back to {@code Class.forName} that would otherwise make instance methods equivalent
-     * to full reflection. Verified rather than assumed - {@code T(java.lang.Runtime)},
-     * {@code new java.io.File(...)} and {@code #value.getClass()} are all refused.</p>
-     */
     private Object evaluate(String expression, Object value, Map<String, Object> row) {
         if (expression == null || expression.isBlank()) {
             return value;
@@ -256,8 +202,6 @@ public class RowTransformer {
                     "The expression could not be evaluated: " + rootMessage(e), value);
         }
     }
-
-    // --- helpers -------------------------------------------------------------------------------
 
     /** The rendering every text step works on. Kept in one place so the steps cannot disagree. */
     public String asText(Object value) {

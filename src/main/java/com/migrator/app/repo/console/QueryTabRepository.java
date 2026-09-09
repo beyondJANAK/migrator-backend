@@ -25,15 +25,6 @@ public interface QueryTabRepository extends GenericRepo<QueryTab, Long> {
     """, nativeQuery = true)
     long countByUserAndProject(Long userId, Long projectId);
 
-    /**
-     * Hard delete when the owning project goes; a tab has no meaning without it.
-     *
-     * <p>There is deliberately no equivalent for a deleted <i>connection</i>. A tab that points at
-     * one that has gone simply opens with no connection selected - the console resolves the id
-     * against the project's live connections every time it loads, so a dangling id is already
-     * handled, and the tab keeps its text either way. The query is the user's work; it outlives the
-     * database it happened to be written against.</p>
-     */
     @Modifying
     @Query(value = "delete from query_tabs where project_id = ?1", nativeQuery = true)
     void deleteAllByProject(Long projectId);

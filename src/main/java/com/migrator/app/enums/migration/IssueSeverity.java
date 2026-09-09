@@ -1,12 +1,5 @@
 package com.migrator.app.enums.migration;
 
-/**
- * Whether a finding stops a run or merely informs it.
- *
- * <p>Deliberately two values and not three. The question a preflight report has to answer is "can I
- * press go", and every additional level is an invitation to argue about which side of the line
- * something sits on rather than deciding.</p>
- */
 public enum IssueSeverity {
 
     /** The run cannot start, or these rows cannot succeed. Something has to change first. */

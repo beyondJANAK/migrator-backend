@@ -6,6 +6,7 @@ import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.profile.ColumnMappingReq;
 import com.migrator.app.dto.req.profile.ColumnMappingsReq;
 import com.migrator.app.dto.req.profile.TableMappingReq;
@@ -20,13 +21,15 @@ import com.migrator.app.entity.profile.MigrationProfile;
 import com.migrator.app.entity.profile.ProfileColumnMapping;
 import com.migrator.app.entity.profile.ProfileTableMapping;
 import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.DuplicateAction;
 import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.ResolvePhase;
 import com.migrator.app.enums.profile.ResolveVia;
+import com.migrator.app.enums.profile.WriteMode;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
-import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.connection.ConnectionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,21 +43,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Table and column mapping (Project_Requirement.md §8, §9) - the substance of a migration profile.
- *
- * <p>Both mappings are saved as a <b>whole list</b>. The screen edits a grid, and a grid that
- * reorders rows and drops two of them would otherwise have to issue an unordered mix of creates,
- * updates and deletes and hope none failed halfway, leaving a profile in a state neither the user
- * nor the server intended. Rows arriving with an id are updated in place - which is what preserves
- * the column mappings hanging off a table mapping - rows without one are created, and anything
- * absent from the list is deleted.</p>
- *
- * <p>Auto-mapping (§8, §9, and §25's "smart features") never writes. It returns proposals with a
- * confidence score and the screen decides; a guess that saved itself would afterwards be
- * indistinguishable from a decision the user made, which is exactly the distinction that matters
- * when a run writes to the wrong table.</p>
- */
+import static com.migrator.app.core.utils.common.StringUtils.blankToNull;
+import static com.migrator.app.core.utils.common.StringUtils.isBlank;
+import static com.migrator.app.core.utils.common.StringUtils.normaliseCsv;
+import static com.migrator.app.core.utils.common.StringUtils.splitCsv;
+
 @Service
 @RequiredArgsConstructor
 public class MappingService {
@@ -72,9 +65,8 @@ public class MappingService {
     private final SourceJoinService sourceJoinService;
     private final NameMatcher nameMatcher;
     private final TypeCompatibility typeCompatibility;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
-
-    // --- table mappings -----------------------------------------------------------------------
 
     public List<TableMappingRes> listTableMappings(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -117,24 +109,20 @@ public class MappingService {
                         .findFirst()
                         .orElseThrow(() -> new ResourceNotFoundException("Table mapping not found."));
             }
+            nullAwareBeanUtils.copyProperties(row, mapping);
             mapping.setSourceSchema(blankToNull(row.getSourceSchema()));
             mapping.setSourceTable(row.getSourceTable().trim());
             mapping.setDestinationSchema(blankToNull(row.getDestinationSchema()));
             mapping.setDestinationTable(row.getDestinationTable().trim());
-            mapping.setIncluded(row.isIncluded());
-            mapping.setWriteMode(row.getWriteMode());
+            mapping.setWriteMode(WriteMode.valueOf(row.getWriteMode()));
             mapping.setKeyColumns(blankToNull(row.getKeyColumns()));
-            mapping.setDuplicateAction(row.getDuplicateAction());
-            mapping.setResetSequence(row.isResetSequence());
-            mapping.setDetectDuplicateRows(row.isDetectDuplicateRows());
-            mapping.setValidateForeignKeys(row.isValidateForeignKeys());
-            mapping.setReconcileChecksumColumn(row.getReconcileChecksumColumn());
+            mapping.setDuplicateAction(DuplicateAction.valueOf(row.getDuplicateAction()));
             // The list's own order is the execution order - the screen reorders by dragging rows,
             // and a separate number the user also has to keep straight would only disagree with it.
             mapping.setExecutionOrder(order++);
             mapping.setLogicalEntity(blankToNull(row.getLogicalEntity()));
             mapping.setSourceBusinessKey(normaliseCsv(row.getSourceBusinessKey()));
-            mapping.setKeyStrategy(row.getKeyStrategy());
+            mapping.setKeyStrategy(row.getKeyStrategy() == null ? null : KeyStrategy.valueOf(row.getKeyStrategy()));
             mapping.setKeySourceColumn(blankToNull(row.getKeySourceColumn()));
 
             Long savedId = tableMappingRepository.save(mapping).getId();
@@ -175,12 +163,6 @@ public class MappingService {
         return true;
     }
 
-    /**
-     * §8 "Auto Mapping". Pairs every source table with the destination table whose name is closest,
-     * one destination per source: assignments are made best-score-first across the whole grid
-     * rather than greedily per row, so a strong match is not stolen by a weaker row that happened
-     * to be considered earlier.
-     */
     public List<TableMappingSuggestionRes> suggestTableMappings(Long projectId, Long profileId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -203,21 +185,18 @@ public class MappingService {
         for (int s = 0; s < sources.size(); s++) {
             SchemaTableRes source = sources.get(s);
             SchemaTableRes match = chosen[s] < 0 ? null : destinations.get(chosen[s]);
-            suggestions.add(TableMappingSuggestionRes.builder()
-                    .sourceSchema(source.getSchemaName())
-                    .sourceTable(source.getTableName())
-                    .estimatedRows(source.getEstimatedRows())
-                    .destinationSchema(match == null ? null : match.getSchemaName())
-                    .destinationTable(match == null ? null : match.getTableName())
-                    .confidence(match == null ? 0
-                            : nameMatcher.score(source.getTableName(), match.getTableName()))
-                    .alreadyMapped(mapped.contains(source.getTableName().toLowerCase()))
-                    .build());
+            suggestions.add(new TableMappingSuggestionRes(
+                    source.getSchemaName(),
+                    source.getTableName(),
+                    source.getEstimatedRows(),
+                    match == null ? null : match.getSchemaName(),
+                    match == null ? null : match.getTableName(),
+                    match == null ? 0
+                            : nameMatcher.score(source.getTableName(), match.getTableName()),
+                    mapped.contains(source.getTableName().toLowerCase())));
         }
         return suggestions;
     }
-
-    // --- column mappings ----------------------------------------------------------------------
 
     public List<ColumnMappingRes> listColumnMappings(Long projectId, Long profileId,
                                                      Long tableMappingId) {
@@ -286,14 +265,6 @@ public class MappingService {
         return withRules(profile.getId(), columnMappingRepository.findByTableMapping(tableMapping.getId()));
     }
 
-    /**
-     * Every column mapping in the profile, with its rules attached, indexed by table mapping.
-     *
-     * <p>For the preflight and dry-run steps (slice 7), which need the whole profile at once rather
-     * than one table's grid. Loading it here rather than in those services is what keeps a single
-     * answer to "what does a saved column mapping look like": the rule bundle is fetched in three
-     * queries for the profile, exactly as {@link #listColumnMappings} does it for one table.</p>
-     */
     public Map<Long, List<ColumnMappingRes>> columnsByTableMapping(Long profileId) {
         Map<Long, List<ProfileColumnMapping>> byTable = new HashMap<>();
         for (ProfileColumnMapping mapping : columnMappingRepository.findByProfile(profileId)) {
@@ -305,7 +276,7 @@ public class MappingService {
         ColumnRuleService.RuleBundle rules = columnRuleService.loadForProfile(profileId);
         byTable.forEach((tableMappingId, mappings) -> result.put(tableMappingId,
                 mappings.stream().map(mapping -> {
-                    ColumnMappingRes res = toRes(mapping);
+                    ColumnMappingRes res = nullAwareBeanUtils.copy(mapping, ColumnMappingRes::new);
                     res.setLookup(rules.lookupFor(mapping.getId()));
                     res.setTransformations(rules.transformationsFor(mapping.getId()));
                     res.setValidations(rules.validationsFor(mapping.getId()));
@@ -314,11 +285,6 @@ public class MappingService {
         return result;
     }
 
-    /**
-     * §9 "Auto Mapping". Produces a proposal for <b>every</b> destination column, matched or not -
-     * the point is to show what the destination still needs, and omitting the unmatched ones would
-     * hide precisely the columns requiring a decision.
-     */
     public List<ColumnMappingSuggestionRes> suggestColumnMappings(Long projectId, Long profileId,
                                                                   Long tableMappingId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -343,27 +309,22 @@ public class MappingService {
         for (int d = 0; d < destinations.size(); d++) {
             SchemaColumnRes destination = destinations.get(d);
             SchemaColumnRes match = chosen[d] < 0 ? null : sources.get(chosen[d]);
-            suggestions.add(ColumnMappingSuggestionRes.builder()
-                    .destinationColumn(destination.getColumnName())
-                    .destinationDataType(destination.getDataType())
-                    .destinationNullable(destination.isNullable())
-                    .destinationPrimaryKey(destination.isPrimaryKey())
-                    .ordinalPosition(destination.getOrdinalPosition())
-                    .sourceColumn(match == null ? null : match.getColumnName())
-                    .sourceDataType(match == null ? null : match.getDataType())
-                    .confidence(match == null ? 0
-                            : nameMatcher.score(destination.getColumnName(), match.getColumnName()))
-                    // With no source there is nothing to be incompatible with, so an unmatched
-                    // column is reported compatible rather than flagged twice for one problem.
-                    .typeCompatible(match == null
-                            || typeCompatibility.isCompatible(match.getDataType(), destination.getDataType()))
-                    .alreadyMapped(mapped.contains(destination.getColumnName().toLowerCase()))
-                    .build());
+            suggestions.add(new ColumnMappingSuggestionRes(
+                    destination.getColumnName(),
+                    destination.getDataType(),
+                    destination.isNullable(),
+                    destination.isPrimaryKey(),
+                    destination.getOrdinalPosition(),
+                    match == null ? null : match.getColumnName(),
+                    match == null ? null : match.getDataType(),
+                    match == null ? 0
+                            : nameMatcher.score(destination.getColumnName(), match.getColumnName()),
+                    match == null
+                            || typeCompatibility.isCompatible(match.getDataType(), destination.getDataType()),
+                    mapped.contains(destination.getColumnName().toLowerCase())));
         }
         return suggestions;
     }
-
-    // --- internals ---------------------------------------------------------------------------
 
     /** Scores one candidate pairing; {@code left} and {@code right} are indices into the two lists. */
     @FunctionalInterface
@@ -371,16 +332,6 @@ public class MappingService {
         int score(int left, int right);
     }
 
-    /**
-     * One-to-one assignment, best score first.
-     *
-     * <p>Returns, for each left-hand item, the index of the right-hand item it was given, or -1.
-     * Sorting every candidate pair and taking them in order is what stops a mediocre match
-     * consuming a name that a later row needed - the classic failure of matching row by row, where
-     * {@code customer_id} claims {@code id} and leaves the real {@code id} column unmapped. It is
-     * not an optimal assignment (that would be Hungarian), but the difference only shows up in
-     * ties, and a proposal is being reviewed by a person either way.</p>
-     */
     private int[] assign(int leftCount, int rightCount, PairScorer scorer) {
         int[] chosen = new int[leftCount];
         Arrays.fill(chosen, -1);
@@ -406,35 +357,19 @@ public class MappingService {
         return chosen;
     }
 
-    /**
-     * §10 - UPDATE and UPSERT have to be told which columns identify an existing row.
-     *
-     * <p>Refused rather than defaulted to the primary key. A table keyed on something the source
-     * does not carry - a generated id, most often - would then match nothing and update nothing,
-     * or worse, match on a column that happens to be named {@code id} and rewrite the wrong rows.
-     * There is no safe guess here, so the profile has to say.</p>
-     */
     private void assertWriteModeValid(TableMappingReq row) {
-        if (row.getWriteMode().requiresKeyColumns() && isBlank(row.getKeyColumns())) {
+        if (WriteMode.valueOf(row.getWriteMode()).requiresKeyColumns() && isBlank(row.getKeyColumns())) {
             throw new BadRequestException(row.getSourceTable() + " is set to "
-                    + row.getWriteMode().getLabel().toLowerCase()
+                    + WriteMode.valueOf(row.getWriteMode()).getLabel().toLowerCase()
                     + ", which needs the columns that identify an existing row.");
         }
-        // §13's duplicate-row check compares source rows by the same key, so it needs one too.
+
         if (row.isDetectDuplicateRows() && isBlank(row.getKeyColumns())) {
             throw new BadRequestException("Duplicate detection on " + row.getSourceTable()
                     + " needs the columns that make a row unique.");
         }
     }
 
-    /**
-     * The identity fields on one table mapping (docs/RELATIONSHIPS.md §2, §7).
-     *
-     * <p>The pairing of entity and business key is the one thing refused outright. An entity with
-     * no business key is a name nothing can resolve through - the whole point of the name is that
-     * some other mapping can say "the customer this row belongs to" and be answered - and a
-     * business key with no entity is a tuple with nothing to identify.</p>
-     */
     private void assertIdentityValid(TableMappingReq row, MigrationProfile profile) {
         boolean hasEntity = !isBlank(row.getLogicalEntity());
         boolean hasKey = !isBlank(row.getSourceBusinessKey());
@@ -455,7 +390,7 @@ public class MappingService {
         }
 
         KeyStrategy strategy = row.getKeyStrategy() == null
-                ? profile.getKeyStrategy() : row.getKeyStrategy();
+                ? profile.getKeyStrategy() : KeyStrategy.valueOf(row.getKeyStrategy());
 
         if (strategy == KeyStrategy.FROM_SOURCE_COLUMN || strategy == KeyStrategy.DETERMINISTIC_UUID)
             throw new BadRequestException("This key strategy is not executable yet. Choose destination-generated or explicitly mapped source keys.");
@@ -470,28 +405,19 @@ public class MappingService {
         // The two say the same thing about the same table, and disagreeing is not a preference:
         // one of them decides what is written and the other decides what everything else expects
         // to find there.
-        if (strategy == KeyStrategy.PRESERVE_SOURCE && !row.getWriteMode().carriesSourceIds()) {
+        if (strategy == KeyStrategy.PRESERVE_SOURCE && !WriteMode.valueOf(row.getWriteMode()).carriesSourceIds()) {
             throw new BadRequestException(row.getSourceTable() + " is set to keep the source's key "
-                    + "but writes with " + row.getWriteMode().getLabel().toLowerCase()
+                    + "but writes with " + WriteMode.valueOf(row.getWriteMode()).getLabel().toLowerCase()
                     + ", which lets the destination assign one. Use insert with existing IDs, or "
                     + "let the destination generate the key.");
         }
-        if (strategy != KeyStrategy.PRESERVE_SOURCE && row.getWriteMode().carriesSourceIds()) {
+        if (strategy != KeyStrategy.PRESERVE_SOURCE && WriteMode.valueOf(row.getWriteMode()).carriesSourceIds()) {
             throw new BadRequestException(row.getSourceTable() + " inserts with the source's IDs, "
                     + "so its key strategy has to be \"" + KeyStrategy.PRESERVE_SOURCE.getLabel()
                     + "\".");
         }
     }
 
-    /**
-     * Mappings sharing a logical entity have to agree about what identifies one.
-     *
-     * <p>The column <i>names</i> may differ - {@code customers_2023.email} and
-     * {@code customers_2024.email_address} are the same key seen twice - so what is checked is the
-     * number of parts. A reference resolves by hashing the tuple, and a two-part key hashed against
-     * a one-part key does not miss loudly: it misses on every row, and the run reports thousands of
-     * unresolvable parents rather than one configuration mistake.</p>
-     */
     private void assertEntitiesAgree(List<TableMappingReq> submitted) {
         Map<String, TableMappingReq> first = new HashMap<>();
         for (TableMappingReq row : submitted) {
@@ -515,16 +441,8 @@ public class MappingService {
         }
     }
 
-    /**
-     * §4 - deferring a column is only possible where the destination accepts a null in the meantime.
-     *
-     * <p>The deferred write is an insert with the column null followed by an update. A NOT NULL
-     * column fails that insert on the first row, and unlike a foreign key it cannot be declared
-     * DEFERRABLE, so there is no version of this that works - it is refused here rather than
-     * discovered at row one of a run.</p>
-     */
     private void assertResolvePhaseValid(ColumnMappingReq row) {
-        if (row.getResolvePhase() != ResolvePhase.DEFERRED || !row.isIncluded()) {
+        if (ResolvePhase.valueOf(row.getResolvePhase()) != ResolvePhase.DEFERRED || !row.isIncluded()) {
             return;
         }
         if (!row.isDestinationNullable()) {
@@ -532,28 +450,20 @@ public class MappingService {
                     + "row is written, because the destination will not accept a null in it in the "
                     + "meantime. Only a nullable column can be deferred.");
         }
-        if (row.getMappingType() != ColumnMappingType.LOOKUP
-                && row.getMappingType() != ColumnMappingType.DIRECT) {
+        if (ColumnMappingType.valueOf(row.getMappingType()) != ColumnMappingType.LOOKUP
+                && ColumnMappingType.valueOf(row.getMappingType()) != ColumnMappingType.DIRECT) {
             throw new BadRequestException("Deferring " + row.getDestinationColumn()
                     + " only makes sense for a value that references another row. A "
-                    + row.getMappingType().name().toLowerCase()
+                    + row.getMappingType().toLowerCase()
                     + " mapping can be written with the row.");
         }
     }
 
-    /**
-     * A lookup resolving through the identity map has to name an entity the profile declares.
-     *
-     * <p>Refused only when the name appears nowhere in the profile, which is a typo and nothing
-     * else. An entity that exists but sits on an excluded mapping is a legitimate half-finished
-     * state - that one surfaces as an activation blocker instead, where it can be read alongside
-     * everything else standing between the profile and a run.</p>
-     */
     private void assertLookupEntitiesDeclared(Long profileId, List<ColumnMappingReq> submitted) {
         Set<String> wanted = new HashSet<>();
         for (ColumnMappingReq row : submitted) {
             if (row.isIncluded() && row.getLookup() != null
-                    && row.getLookup().getResolveVia() == ResolveVia.IDENTITY_MAP
+                    && ResolveVia.IDENTITY_MAP.name().equals(row.getLookup().getResolveVia())
                     && !isBlank(row.getLookup().getSourceEntity())) {
                 wanted.add(row.getLookup().getSourceEntity().trim().toLowerCase());
             }
@@ -577,22 +487,11 @@ public class MappingService {
     }
 
     /** Comma-separated columns, stored with one spacing so two identical keys read as identical. */
-    private String normaliseCsv(String value) {
-        List<String> parts = splitCsv(value);
-        return parts.isEmpty() ? null : String.join(", ", parts);
-    }
 
-    /**
-     * Attaches each column mapping's lookup, transformations and validations.
-     *
-     * <p>The rules are loaded for the whole <b>profile</b> in three queries and indexed, rather
-     * than fetched per column: a forty-column table would otherwise cost a hundred and twenty
-     * round trips to render one grid.</p>
-     */
     private List<ColumnMappingRes> withRules(Long profileId, List<ProfileColumnMapping> mappings) {
         ColumnRuleService.RuleBundle rules = columnRuleService.loadForProfile(profileId);
         return mappings.stream().map(mapping -> {
-            ColumnMappingRes res = toRes(mapping);
+            ColumnMappingRes res = nullAwareBeanUtils.copy(mapping, ColumnMappingRes::new);
             res.setLookup(rules.lookupFor(mapping.getId()));
             res.setTransformations(rules.transformationsFor(mapping.getId()));
             res.setValidations(rules.validationsFor(mapping.getId()));
@@ -636,19 +535,6 @@ public class MappingService {
         }
     }
 
-    /**
-     * The same check across table mappings, which is where it actually matters.
-     *
-     * <p>Two mappings may write to the same destination table - that is what fanning several
-     * sources into one table means, and it is legitimate. What is not legitimate is both of them
-     * claiming the same destination <em>column</em>: each pass writes its own value and the last
-     * one to run wins, so the migrated data depends on execution order. Nothing downstream catches
-     * it; the run succeeds and the column is quietly wrong.</p>
-     *
-     * <p>Only included mappings on both sides are considered, so parking a column on one mapping
-     * to hand it to another is a one-step change rather than a deadlock where neither can be saved
-     * while the other still claims it.</p>
-     */
     private void assertNotClaimedElsewhere(Long profileId, ProfileTableMapping tableMapping,
                                            List<ColumnMappingReq> submitted) {
         List<ProfileTableMapping> siblings = tableMappingRepository.findByProfile(profileId).stream()
@@ -706,7 +592,7 @@ public class MappingService {
             return;
         }
         String column = row.getDestinationColumn();
-        switch (row.getMappingType()) {
+        switch (ColumnMappingType.valueOf(row.getMappingType())) {
             case DIRECT -> requireValue(row.getSourceColumn(), column, "a source column");
             case CONSTANT -> {
                 if (row.getConstantValue() == null) {
@@ -738,74 +624,26 @@ public class MappingService {
         }
     }
 
-    private List<String> splitCsv(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        return Arrays.stream(value.split(","))
-                .map(String::trim)
-                .filter(part -> !part.isEmpty())
-                .toList();
-    }
-
     /**
      * Copies the request onto the entity. Fields the current type does not read are still written
      * through, so switching a mapping to Constant to try something and switching back does not
      * silently lose the column that was there.
      */
     private void apply(ProfileColumnMapping mapping, ColumnMappingReq row) {
+        nullAwareBeanUtils.copyProperties(row, mapping);
         mapping.setDestinationColumn(row.getDestinationColumn().trim());
         mapping.setDestinationDataType(blankToNull(row.getDestinationDataType()));
         mapping.setSourceColumn(blankToNull(row.getSourceColumn()));
         mapping.setSourceDataType(blankToNull(row.getSourceDataType()));
-        mapping.setMappingType(row.getMappingType());
-        mapping.setIncluded(row.isIncluded());
-        mapping.setConstantValue(row.getConstantValue());
+        mapping.setMappingType(ColumnMappingType.valueOf(row.getMappingType()));
         mapping.setSourceColumns(blankToNull(row.getSourceColumns()));
-        mapping.setSeparator(row.getSeparator());
-        mapping.setSplitIndex(row.getSplitIndex());
         mapping.setExpression(blankToNull(row.getExpression()));
-        mapping.setDefaultValue(row.getDefaultValue());
-        mapping.setBlankAsNull(row.isBlankAsNull());
-        mapping.setDestinationNullable(row.isDestinationNullable());
-        mapping.setDestinationPrimaryKey(row.isDestinationPrimaryKey());
-        mapping.setOrdinalPosition(row.getOrdinalPosition());
-        mapping.setResolvePhase(row.getResolvePhase());
+        mapping.setResolvePhase(ResolvePhase.valueOf(row.getResolvePhase()));
     }
 
     /**
      * Empty string and null mean the same thing for these fields, and a form sends whichever it
      * feels like - normalising here keeps every read from having to check both.
      */
-    private String blankToNull(String value) {
-        return isBlank(value) ? null : value.trim();
-    }
 
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private ColumnMappingRes toRes(ProfileColumnMapping mapping) {
-        return ColumnMappingRes.builder()
-                .id(mapping.getId())
-                .tableMappingId(mapping.getTableMappingId())
-                .destinationColumn(mapping.getDestinationColumn())
-                .destinationDataType(mapping.getDestinationDataType())
-                .sourceColumn(mapping.getSourceColumn())
-                .sourceDataType(mapping.getSourceDataType())
-                .mappingType(mapping.getMappingType())
-                .included(mapping.isIncluded())
-                .constantValue(mapping.getConstantValue())
-                .sourceColumns(mapping.getSourceColumns())
-                .separator(mapping.getSeparator())
-                .splitIndex(mapping.getSplitIndex())
-                .expression(mapping.getExpression())
-                .defaultValue(mapping.getDefaultValue())
-                .blankAsNull(mapping.isBlankAsNull())
-                .destinationNullable(mapping.isDestinationNullable())
-                .destinationPrimaryKey(mapping.isDestinationPrimaryKey())
-                .ordinalPosition(mapping.getOrdinalPosition())
-                .resolvePhase(mapping.getResolvePhase())
-                .build();
-    }
 }

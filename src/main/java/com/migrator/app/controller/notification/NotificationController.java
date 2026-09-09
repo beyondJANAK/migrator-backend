@@ -20,22 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * A user's own notifications (Project_Requirement.md §21).
- *
- * <h3>Why there is no {@code @RequiresPermission} in this file</h3>
- * <p>Every other controller here gates on a module grant. These endpoints deliberately do not, and
- * the reason is what a notification <em>is</em>: an addressed message, already naming exactly one
- * recipient. The only question left is whether the caller is that person, and that is answered from
- * the session inside the service — on every method, without exception.</p>
- *
- * <p>A {@code NOTIFICATIONS:VIEW} grant would mean an administrator could revoke somebody's ability
- * to be told that their own migration failed. That is not a permission anybody should be able to
- * grant, so the module does not exist rather than existing and always being granted.</p>
- *
- * <p>Authentication is still required — these routes sit behind the same filter chain as everything
- * else. Ungated is not unauthenticated.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Notification.NOTIFICATIONS_URL)
@@ -43,18 +27,14 @@ public class NotificationController extends BaseController {
 
     private final NotificationService notificationService;
 
-    /**
-     * The bell: unread count and the most recent few, together.
-     *
-     * <p>GET, and the only endpoint here polled from every screen in the application — so it stays
-     * small on purpose. The full list is the POST below.</p>
-     */
-    @GetMapping(ApiConstants.Notification.SUMMARY)
-    public ResponseEntity<GlobalApiRes<?>> summary() {
-        return ResponseEntity.ok(
-                successResponse(
-                        notificationService.summary(),
-                        Message.SUCCESS, "Notifications fetched"));
+    @GetMapping(ApiConstants.Notification.UNREAD_COUNT)
+    public ResponseEntity<GlobalApiRes<?>> unreadCount() {
+        return ResponseEntity.ok(successResponse(notificationService.unreadCount(), Message.SUCCESS, "Unread count fetched"));
+    }
+
+    @GetMapping(ApiConstants.Notification.LATEST)
+    public ResponseEntity<GlobalApiRes<?>> latest() {
+        return ResponseEntity.ok(successResponse(notificationService.latest(), Message.SUCCESS, "Latest notifications fetched"));
     }
 
     /** The full list. POST like every other paged list in the application. */
@@ -66,12 +46,6 @@ public class NotificationController extends BaseController {
                         Message.SUCCESS, "Notifications fetched"));
     }
 
-    /**
-     * Marks the given notifications read.
-     *
-     * <p>A list rather than one id per request: opening the bell marks everything it just showed,
-     * and eight requests to say "I looked at the dropdown" is eight round trips for one gesture.</p>
-     */
     @PostMapping(ApiConstants.Notification.READ)
     public ResponseEntity<GlobalApiRes<?>> markRead(@RequestBody GlobalApiReq<List<Long>> request) {
         return ResponseEntity.ok(

@@ -5,12 +5,6 @@ import jakarta.validation.constraints.Min;
 import lombok.Getter;
 import lombok.Setter;
 
-/**
- * Re-reads a sheet with the header on a different row (Project_Requirement.md §7).
- *
- * <p>Bounded well below anything a real header could be at. A header row of fifty thousand would
- * make the parser walk the file to find nothing, and the number comes from a request body.</p>
- */
 @Getter
 @Setter
 public class SheetHeaderReq {

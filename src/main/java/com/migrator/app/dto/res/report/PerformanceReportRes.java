@@ -8,14 +8,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/**
- * §18 "Performance Report" — how fast, per table, and where the time actually went.
- *
- * <p>Written to answer one question: how long will the next run take, and what should be changed
- * before it. So the headline is not the total — that is on the summary — but the distribution: a
- * run where one table is 80% of the time is a completely different planning problem from one where
- * twelve tables are even, and the two are indistinguishable from a total.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -27,13 +19,6 @@ public class PerformanceReportRes {
 
     private Long totalDurationMs;
 
-    /**
-     * Time inside the table loops, added up.
-     *
-     * <p>Reported next to the wall-clock total on purpose. The gap between them is preflight,
-     * introspection, the deferred second pass and the settling — and when that gap is large, tuning
-     * the batch size will not help, which is the wrong conclusion a table-only view invites.</p>
-     */
     private Long tableTimeMs;
 
     private long successRows;

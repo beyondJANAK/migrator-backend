@@ -18,20 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One thing that happened to one failed record (Project_Requirement.md §16).
- *
- * <p><b>Append-only.</b> Nothing here is ever updated or deleted, which is why it extends
- * {@link AuditEntity} rather than the soft-delete-aware base every other entity uses: an
- * {@code is_active} flag on a history row invites hiding history, and a history you can hide is not
- * one anybody can rely on.</p>
- *
- * <p>Each event stores the payload <em>as it was after the event</em>, not a diff. Diffs are smaller
- * and are the wrong choice here: reading one requires replaying every earlier event, and a chain
- * that is one row short reconstructs a value that was never real. A payload is at most a few
- * kilobytes and there are only ever a handful of events per record, because they are created by
- * people rather than by the engine.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -43,8 +29,7 @@ import lombok.Setter;
 public class MigrationRecordEvent extends AuditEntity {
 
     @Id
-    @SequenceGenerator(name = "migration_record_event_seq_gen",
-            sequenceName = "migration_record_event_seq", allocationSize = 50)
+    @SequenceGenerator(name = "migration_record_event_seq_gen", sequenceName = "migration_record_event_seq", allocationSize = 50)
     @GeneratedValue(generator = "migration_record_event_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 

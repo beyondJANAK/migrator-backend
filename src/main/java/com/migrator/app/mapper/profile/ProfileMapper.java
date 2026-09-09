@@ -4,27 +4,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.profile.ProfileRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface ProfileMapper {
 
-    /**
-     * A project's migration profiles, filtered to what the caller may reach.
-     *
-     * <p>The connections are joined with <b>left</b> joins, which is what lets a profile whose
-     * source or destination has since been deleted still appear - with a null name the screen can
-     * flag - instead of dropping silently out of the list. The reach check is written to match:
-     * where a connection row exists the caller's membership must cover its environment, and where
-     * it does not there is no environment left to leak.</p>
-     *
-     * <p>The two counts are correlated subqueries rather than joins so a profile with no tables
-     * still returns one row with zero, which a {@code group by} over a join would not give.</p>
-     */
-    @Select("""
+    String PROFILE_SELECT = """
             select p.id                        as id,
                    p.project_id                as projectId,
                    p.code                      as code,
@@ -57,6 +45,9 @@ public interface ProfileMapper {
             left join environments se on se.id = sc.environment_id
             left join db_connections dc on dc.id = p.destination_connection_id and dc.is_active = true
             left join environments de on de.id = dc.environment_id
+            """;
+
+    @Select(PROFILE_SELECT + """
             where p.project_id = #{projectId}
               and p.is_active = true
               and (#{status} = '' or p.status = #{status})
@@ -95,4 +86,7 @@ public interface ProfileMapper {
             order by p.name
             """)
     List<DropdownRes> getProfileOptions(Long projectId);
+
+    @Select(PROFILE_SELECT + " where p.id = #{id} and p.is_active = true")
+    Optional<ProfileRes> getProfileById(Long id);
 }

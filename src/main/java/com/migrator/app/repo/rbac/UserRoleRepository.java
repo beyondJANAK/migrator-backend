@@ -22,23 +22,10 @@ public interface UserRoleRepository extends GenericRepo<UserRole, Long> {
     @Query(value = "select exists(select 1 from user_roles ur where ur.role_id = ?1 and ur.is_active = true)", nativeQuery = true)
     boolean isRoleAssigned(Long roleId);
 
-    /**
-     * Clears a user's roles before they are rewritten. Bulk delete executes immediately, which
-     * matters when reassigning in a single transaction - a derived delete would queue after the
-     * re-inserts and trip the unique constraint (BACKEND_PROJECT_PATTERN.md §25).
-     */
     @Modifying
     @Query(value = "delete from user_roles where user_id = ?1", nativeQuery = true)
     void deleteAllByUser(Long userId);
 
-    /**
-     * Whether this user holds a role with the given code, app-wide.
-     *
-     * <p>Used for the one role the application itself reasons about: the seeded
-     * {@code ADMINISTRATOR}. Everything else about a role is data an admin edits; being the system
-     * administrator is a fact the code has to be able to ask about, because it is what decides who
-     * reaches every project without being enrolled in each one.</p>
-     */
     @Query(value = """
             select exists(select 1 from user_roles ur
                           join roles r on r.id = ur.role_id

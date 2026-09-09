@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 
 /**
@@ -41,7 +42,7 @@ public class MinioService {
     }
 
     public void upload(String bucket, String objectKey, byte[] bytes, String contentType) {
-        upload(bucket, objectKey, new java.io.ByteArrayInputStream(bytes), bytes.length, contentType);
+        upload(bucket, objectKey, new ByteArrayInputStream(bytes), bytes.length, contentType);
     }
 
     public InputStream download(String bucket, String objectKey) {

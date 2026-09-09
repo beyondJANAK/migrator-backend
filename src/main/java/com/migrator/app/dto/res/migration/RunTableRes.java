@@ -39,7 +39,6 @@ public class RunTableRes {
 
     private long skippedRows;
 
-    /** True once the deferred second pass has run for this table (docs/RELATIONSHIPS.md §4). */
     private boolean deferredDone;
 
     private LocalDateTime startedAt;

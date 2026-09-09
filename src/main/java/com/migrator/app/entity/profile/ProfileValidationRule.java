@@ -18,17 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One check applied to a column's value before its row is written (Project_Requirement.md §13).
- *
- * <p>Checks run on the value the transformation pipeline produced, not on the raw source: the
- * question is whether what would actually be written is acceptable, and a rule against the raw
- * value would fail rows that the transformations were about to fix.</p>
- *
- * <p>{@link #severity} is what makes a dry run worth running twice. A rule can go in as a warning
- * to find out how much of the data breaks it, and be promoted to an error once that is known -
- * rather than learning the answer by failing ten thousand rows.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -39,8 +28,7 @@ import lombok.Setter;
 public class ProfileValidationRule extends AuditActiveEntity {
 
     @Id
-    @SequenceGenerator(name = "profile_validation_rule_seq_gen",
-            sequenceName = "profile_validation_rule_seq", allocationSize = 1)
+    @SequenceGenerator(name = "profile_validation_rule_seq_gen", sequenceName = "profile_validation_rule_seq", allocationSize = 1)
     @GeneratedValue(generator = "profile_validation_rule_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 

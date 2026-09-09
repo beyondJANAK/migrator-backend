@@ -8,12 +8,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One resolved grant, flattened across role -> role_permission -> app_module. Internal projection
- * used to build both the init payload and the permission cache; not returned to clients as-is.
- *
- * <p>A mutable POJO rather than a record because MyBatis populates it by setter.</p>
- */
 @Getter
 @Setter
 @Builder

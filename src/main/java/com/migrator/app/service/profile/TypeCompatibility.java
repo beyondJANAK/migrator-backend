@@ -4,21 +4,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Locale;
 
-/**
- * Whether a source column's type can plausibly land in a destination column's
- * (Project_Requirement.md §9 "Data Type Conversion").
- *
- * <p>A <b>warning</b>, never a gate. Postgres accepts far more than a type-name comparison would
- * predict - an integer into {@code text} is fine, a {@code varchar} into {@code date} works right
- * up until the row containing {@code "N/A"} - and refusing those up front would block conversions
- * that are the entire reason someone is writing a transformation. So this answers "is this worth
- * flagging", and the dry run in slice 7 answers "does it actually work", against real values.</p>
- *
- * <p>The type <i>names</i> below are PostgreSQL's, which is the only vendor supported today. When
- * other SQL databases are added, this class is one of the vendor seams: the families are generic
- * and stay, and {@code familyOf} grows a per-dialect name table rather than the rest of the
- * platform learning about vendors.</p>
- */
 @Component
 public class TypeCompatibility {
 

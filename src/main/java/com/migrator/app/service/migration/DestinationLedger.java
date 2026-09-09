@@ -1,10 +1,17 @@
 package com.migrator.app.service.migration;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migrator.app.core.exception.BadRequestException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Supplier;
 
 /** Recovery journal committed in the same database transaction as each destination write. */
@@ -14,10 +21,10 @@ public final class DestinationLedger {
     private final TransactionTemplate batchTransaction;
     public DestinationLedger(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.transaction = new TransactionTemplate(new DataSourceTransactionManager(java.util.Objects.requireNonNull(jdbc.getDataSource())));
-        transaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_NESTED);
+        this.transaction = new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())));
+        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
         batchTransaction = new TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
-        batchTransaction.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        batchTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
     public <T> T batch(Supplier<T> work) { return batchTransaction.execute(status -> work.get()); }
     public void initialize() {
@@ -89,16 +96,16 @@ public final class DestinationLedger {
                 var first = rows.getFirst();
                 String schema = (String)first.get("schema_name"), table = (String)first.get("table_name"), column = (String)first.get("key_column");
                 if (column == null) throw new BadRequestException("The journal has no deletable primary key.");
-                var keys = new java.util.ArrayList<java.util.Map<String,Object>>();
+                var keys = new ArrayList<Map<String,Object>>();
                 for (var row : rows) {
-                    if (!java.util.Objects.equals(schema,row.get("schema_name")) || !java.util.Objects.equals(table,row.get("table_name"))
-                            || !java.util.Objects.equals(column,row.get("key_column")) || row.get("destination_key") == null)
+                    if (!Objects.equals(schema,row.get("schema_name")) || !Objects.equals(table,row.get("table_name"))
+                            || !Objects.equals(column,row.get("key_column")) || row.get("destination_key") == null)
                         throw new BadRequestException("Inconsistent rollback journal entries.");
-                    keys.add(java.util.Map.of(column,row.get("destination_key")));
+                    keys.add(Map.of(column,row.get("destination_key")));
                 }
                 String encoded;
-                try { encoded = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(keys); }
-                catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(e); }
+                try { encoded = new ObjectMapper().writeValueAsString(keys); }
+                catch (JsonProcessingException e) { throw new IllegalStateException(e); }
                 String qualified = quote(schema)+"."+quote(table);
                 // Populate the table's actual key type so PostgreSQL can use its primary-key index.
                 long affected = jdbc.update("delete from " + qualified + " as target using jsonb_populate_recordset(null::" + qualified

@@ -1,4 +1,5 @@
 package com.migrator.app.core.config;
+
 import com.migrator.app.core.config.security.jwt.JwtService;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.service.access.RunAccess;
@@ -7,8 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.messaging.*;
 import org.springframework.messaging.simp.stomp.*;
 import org.springframework.messaging.support.MessageBuilder;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+
 class WebSocketAuthInterceptorTest {
     private Message<byte[]> frame(StompCommand command,String destination) {
         var headers=StompHeaderAccessor.create(command);headers.setSessionId("session");

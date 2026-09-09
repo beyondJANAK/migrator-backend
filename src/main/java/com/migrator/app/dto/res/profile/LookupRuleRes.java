@@ -8,7 +8,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** A saved foreign-key lookup rule (§11), returned nested inside its column mapping. */
 @Getter
 @Setter
 @Builder

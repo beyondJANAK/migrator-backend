@@ -2,19 +2,21 @@ package com.migrator.app.service.project;
 
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.dto.res.PaginatedRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
+import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.project.ProjectFilterReq;
 import com.migrator.app.dto.req.project.ProjectMemberReq;
 import com.migrator.app.dto.req.project.ProjectReq;
 import com.migrator.app.dto.res.project.ProjectMemberRes;
-import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.dto.res.project.ProjectMemberRow;
 import com.migrator.app.dto.res.project.ProjectPickRes;
 import com.migrator.app.dto.res.project.ProjectRes;
@@ -29,13 +31,13 @@ import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.console.QueryHistoryRepository;
 import com.migrator.app.repo.console.QueryTabRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
-import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.profile.MigrationProfileRepository;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
+import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.account.PermissionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,10 +47,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Project administration (Project_Requirement.md §2): CRUD, archive/restore, settings, and the
- * membership that decides who can reach a project and which of its environments.
- */
 @Service
 @RequiredArgsConstructor
 public class ProjectService {
@@ -67,6 +65,7 @@ public class ProjectService {
     private final UserRepository userRepository;
     private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
     /** Create or update (id null = create). Code is create-only. */
@@ -85,10 +84,7 @@ public class ProjectService {
             project.setStatus(ProjectStatus.ACTIVE);
         }
 
-        project.setName(req.getName());
-        project.setDescription(req.getDescription());
-        project.setBatchSize(req.getBatchSize());
-        project.setStopOnError(req.isStopOnError());
+        nullAwareBeanUtils.copyProperties(req, project, "code");
         return projectRepository.save(project).getId();
     }
 
@@ -103,8 +99,8 @@ public class ProjectService {
 
     public ProjectRes getProjectById(Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        Project project = EntityLookupUtil.findByIdOrThrow(projectRepository, id, "Project");
-        return toRes(project);
+        return projectMapper.getProjectById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Project not found."));
     }
 
     /**
@@ -147,8 +143,6 @@ public class ProjectService {
         return true;
     }
 
-    // --- membership (Project_Requirement.md §2 "Assign users", §3 "Assign user permissions") ---
-
     /**
      * Everyone assigned to the project, with the environments they may work in and the roles they
      * hold. Two queries rather than one: joining roles into the membership rows would multiply
@@ -177,22 +171,12 @@ public class ProjectService {
             if (row.getEnvironmentId() == null) {
                 member.setAllEnvironments(true);
             } else {
-                member.getEnvironments().add(DropdownRes.builder()
-                        .id(row.getEnvironmentId())
-                        .name(row.getEnvironmentName())
-                        .build());
+                member.getEnvironments().add(new DropdownRes(row.getEnvironmentId(), row.getEnvironmentName()));
             }
         }
         return List.copyOf(members.values());
     }
 
-    /**
-     * Adds a member, or replaces the environments an existing member may work in. The request
-     * carries the complete desired set for this project; other projects are untouched.
-     *
-     * <p>No permissions are set here - those come from the member's roles. This call only decides
-     * how far they reach.</p>
-     */
     @Transactional
     public Long saveMember(Long projectId, ProjectMemberReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -201,7 +185,6 @@ public class ProjectService {
 
         List<ProjectMember> assignments = buildAssignments(projectId, req);
 
-        // Bulk delete first so it flushes before the re-inserts (BACKEND_PROJECT_PATTERN.md §25).
         projectMemberRepository.deleteByUserAndProject(req.getUserId(), projectId);
         projectMemberRepository.saveAll(assignments);
         return req.getUserId();
@@ -219,13 +202,6 @@ public class ProjectService {
         return true;
     }
 
-    /**
-     * Projects one user may open.
-     *
-     * <p>The system administrator gets every live project; anybody else gets the ones they created
-     * or were assigned to. The flag is what the query branches on - it does not filter by user at
-     * all when it is true, so an administrator's list costs no membership lookup.</p>
-     */
     public List<DropdownRes> listAccessibleProjects(Long userId) {
         return projectMapper.getAccessibleProjects(userId, projectAccess.isSystemAdmin(userId));
     }
@@ -272,21 +248,6 @@ public class ProjectService {
                     .build());
         }
         return assignments;
-    }
-
-    private ProjectRes toRes(Project project) {
-        return ProjectRes.builder()
-                .id(project.getId())
-                .code(project.getCode())
-                .name(project.getName())
-                .description(project.getDescription())
-                .status(project.getStatus().name())
-                .batchSize(project.getBatchSize())
-                .stopOnError(project.isStopOnError())
-                .isActive(project.isActive())
-                .memberCount(projectMapper.countMembers(project.getId()))
-                .environmentCount(environmentRepository.countByProject(project.getId()))
-                .build();
     }
 
     private void assertCodeAvailable(String code) {

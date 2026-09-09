@@ -2,28 +2,15 @@ package com.migrator.app.mapper.migration;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.dto.res.migration.FailedRecordRes;
+import com.migrator.app.dto.res.migration.RecordEventRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
 
 @Mapper
 public interface MigrationFailedRecordMapper {
 
-    /**
-     * One run's failed-record queue, oldest first.
-     *
-     * <p>Oldest first rather than newest: records fail in the order the tables were migrated, so
-     * this reads parents before the children that were blocked on them - which is also the order
-     * somebody should fix them in.</p>
-     *
-     * <p>The three payload columns are deliberately <b>not</b> selected. They are by far the largest
-     * thing in the table and nothing in the list renders them; fetching them per row would make
-     * paging cost the size of the rows rather than the number shown. The detail read fetches them
-     * for the one record being opened.</p>
-     *
-     * <p>{@code corrected} is computed rather than stored, so there is one fact - is there a
-     * corrected payload - and no flag beside it that can disagree with it.</p>
-     */
     @Select("""
             select f.id                 as id,
                    f.run_id             as runId,
@@ -57,4 +44,12 @@ public interface MigrationFailedRecordMapper {
             order by f.id
             """)
     Page<FailedRecordRes> getRecords(Long runId, String status, String failureKind, String errorCategory, String destinationTable, String searchValue, Page<FailedRecordRes> page);
+
+    @Select("""
+            select e.id, e.event_type, e.detail, e.payload, e.created_date as occurredAt,
+                   u.username as actorName
+            from migration_record_events e left join users u on u.id = e.created_by
+            where e.failed_record_id = #{recordId} order by e.id
+            """)
+    List<RecordEventRes> getRecordEvents(Long recordId);
 }

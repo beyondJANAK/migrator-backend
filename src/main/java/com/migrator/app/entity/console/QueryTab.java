@@ -14,20 +14,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One editor tab in a user's SQL console, and the text they left in it.
- *
- * <p>The whole point of this table is that a half-written query is worth keeping. People build a
- * query over days, leave it mid-thought, and come back to it - so the console's tabs live in the
- * database rather than in browser storage, and survive a restart of the app, a different machine,
- * and a cleared cache.</p>
- *
- * <p>A tab belongs to one user and is private to them: it is a scratchpad, not shared content, and
- * two people working the same project keep separate tabs. It also remembers the
- * {@link #connectionId} it was last pointed at, so reopening the console puts every tab back on the
- * database it was written against - running a query against the wrong environment is precisely the
- * accident this feature could otherwise cause.</p>
- */
 @Getter
 @Setter
 @Builder

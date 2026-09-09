@@ -17,14 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * The top-level container every migration belongs to (Project_Requirement.md §2). Environments,
- * connections, migration profiles, jobs and reports all hang off a project in later slices.
- *
- * <p>Membership is not a column here: a user belongs to a project by holding a role in it, which
- * is a row in {@code user_roles} with this project's id. That keeps "who is on the project" and
- * "what may they do there" one fact rather than two that can disagree.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -53,8 +45,6 @@ public class Project extends AuditActiveEntity {
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
     private ProjectStatus status = ProjectStatus.ACTIVE;
-
-    // --- project settings: defaults every migration run in this project starts from ---
 
     /** Rows written per batch by the migration engine unless a run overrides it. */
     @Column(name = "batch_size", nullable = false)

@@ -3,11 +3,6 @@ package com.migrator.app.core.enums;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 
-/**
- * Message codes resolved through CustomMessageSource + messages.properties.
- * Trimmed to what Slice 0 (foundation + auth) needs; grow this enum as new
- * features are added rather than hardcoding strings (BACKEND_PROJECT_PATTERN.md §5).
- */
 @Getter
 @AllArgsConstructor
 public enum Message {

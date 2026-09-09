@@ -1,8 +1,8 @@
 package com.migrator.app.service.maintenance;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Opt-in housekeeping; never removes an active run's recovery or retry information. */
 @Service
 @RequiredArgsConstructor
-@ConditionalOnProperty(name="app.retention.enabled",havingValue="true")
+@ConditionalOnProperty(name="app.retention.enabled", havingValue="true")
 public class RetentionService {
     private final JdbcTemplate jdbc;
     @Value("${app.retention.days:90}") private int days;

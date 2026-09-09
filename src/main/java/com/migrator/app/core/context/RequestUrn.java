@@ -5,19 +5,6 @@ import org.slf4j.MDC;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * The per-request trace id, held in the logging MDC so nothing has to carry it by hand.
- *
- * <p>It used to be a {@code String urn} parameter threaded from a {@code @RequestHeader} on every
- * controller method down through every service method, purely so {@code LOG} could print it. That
- * put a logging concern in the signature of every piece of business logic, and it only ever
- * travelled as far as someone remembered to pass it. Here the filter puts it in once per request
- * and {@link com.migrator.app.core.utils.common.LOG} reads it back, so the parameter disappears
- * and the value cannot be dropped halfway down a call chain.</p>
- *
- * <p>MDC is thread-local, so work handed to another thread must carry it across explicitly - see
- * {@link #capture()} / {@link #restore(Map)}, which the migration executor uses.</p>
- */
 public final class RequestUrn {
 
     /** Also usable as {@code %X{urn}} in a logback pattern. */

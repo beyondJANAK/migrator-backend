@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** A saved joined source (docs/RELATIONSHIPS.md §5), returned nested inside its table mapping. */
 @Getter
 @Setter
 @Builder

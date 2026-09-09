@@ -12,28 +12,6 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Backs {@code hasPermission(...)} inside {@code @PreAuthorize}, so authorization is declared with
- * standard Spring method security rather than a bespoke annotation and aspect.
- *
- * <p>Endpoints do not write these expressions out; they use {@link RequiresPermission} and
- * {@link RequiresSavePermission}, which expand to them. Two arguments, always - a module and an
- * action:</p>
- * <pre>{@code
- * hasPermission('ROLES', 'CREATE')
- *
- * // alternatives - holding either action is enough
- * hasPermission('CONNECTIONS', 'CREATE,UPDATE')
- * }</pre>
- *
- * <p>There is no project argument, and no null standing in for one. A permission is a module and an
- * action, and it means the same thing in every project; which projects a user may open is
- * {@code ProjectAccess}'s question, asserted inside the API methods that take a project id.</p>
- *
- * <p>Fails closed: an unauthenticated caller, an unknown module code, or an unparseable action all
- * deny. Omitting the project id on a PROJECT-scope module therefore denies as well, since that
- * module's grants only ever resolve within a project.</p>
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -41,27 +19,11 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
 
     private final PermissionChecker permissionChecker;
 
-    /**
-     * The form every annotation uses: {@code hasPermission('ROLES', 'CREATE')}.
-     *
-     * <p>Two arguments because a permission has two parts - a module and an action. It used to be
-     * called with three, the first a project id, back when a permission meant "this action on this
-     * module <em>in this project</em>". Project access is {@code ProjectAccess}'s now, asserted
-     * inside the API methods, so there is no third thing to pass and no null standing in for it.</p>
-     */
     @Override
     public boolean hasPermission(Authentication authentication, Object targetDomainObject, Object permission) {
         return evaluate(authentication, targetDomainObject, permission);
     }
 
-    /**
-     * The three-argument form, which nothing in this application uses.
-     *
-     * <p>Implemented only because {@code PermissionEvaluator} declares it, and it <b>denies</b>
-     * rather than quietly ignoring the extra argument. An expression reaching this overload is one
-     * written against the old project-scoped shape; answering it as though the first argument were
-     * meaningless would let that expression look like it still worked.</p>
-     */
     @Override
     public boolean hasPermission(Authentication authentication, Serializable targetId, String targetType,
                                  Object permission) {
@@ -93,15 +55,6 @@ public class AppPermissionEvaluator implements PermissionEvaluator {
         return authentication.getPrincipal() instanceof AuthenticatedDetail detail ? detail.getId() : null;
     }
 
-
-    /**
-     * One action, or several comma separated - {@code RequiresPermission} renders an array of them
-     * that way. They are alternatives: holding any one is enough, which is what "this is the same
-     * act whether the form is new or an edit" means at the call site.
-     *
-     * <p>Empty means deny: one unreadable action poisons the whole list rather than quietly
-     * granting on the ones that did parse.</p>
-     */
     private List<PermissionAction> parseActions(Object permission) {
         if (permission instanceof PermissionAction action) {
             return List.of(action);

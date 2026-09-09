@@ -6,13 +6,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/**
- * The system's identity, as an administrator sets it.
- *
- * <p>Only the name is required - everything else is optional, because an installation that has not
- * filled in a phone number should still be able to export a report. Demanding a full set would make
- * somebody invent values to get past the form, which is worse than a blank line.</p>
- */
 @Getter
 @Setter
 public class SystemMetadataReq {

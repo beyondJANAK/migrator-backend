@@ -1,12 +1,16 @@
 package com.migrator.app.service.migration;
+
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.profile.*;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.service.migration.source.SourceHandle;
 import org.junit.jupiter.api.Test;
+
 import java.util.*;
+
 import static org.junit.jupiter.api.Assertions.*;
+
 class ExecutionCapabilitiesTest {
     @Test void expandingJoinIsBlockedButPrimaryKeyJoinIsAllowed() {
         var connection=DbConnection.builder().schemaName("public").build();

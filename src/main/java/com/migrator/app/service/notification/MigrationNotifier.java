@@ -14,34 +14,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
-/**
- * The four migration events users are told about (Project_Requirement.md §21).
- *
- * <p>One class that knows the wording, so the engine stays about migrating. The orchestrator calls
- * three lines; everything about who hears, how it is phrased and what happens if the bell is broken
- * is here.</p>
- *
- * <h3>Who hears what</h3>
- * <p>Started and completed go to <b>the person who started it</b>, and only them. They asked for the
- * run; nobody else needs a copy of "it began" and a project of six people does not want six inboxes
- * carrying every routine success.</p>
- *
- * <p>A <b>failure goes to the whole project</b> — its creator and every active member. A failed
- * migration is not a personal matter: the destination is in a state somebody has to look at, and the
- * one person who started it may well be the one person not at their desk. This is the only event
- * that fans out, which is what keeps the fan-out meaningful.</p>
- *
- * <p><b>Paused and cancelled produce nothing.</b> Both are things the user just did, on the screen
- * they are looking at, and a notification confirming an action back to the person who performed it a
- * second earlier is noise that teaches people to ignore the bell.</p>
- *
- * <h3>Nothing here can break a migration</h3>
- * <p>Every method catches. These are called from the engine, mid-run, and a run that finished
- * successfully must never be recorded as failed because the notification fan-out could not read the
- * project's members. The run's own rows are the record; this is a courtesy on top of them.</p>
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -50,7 +25,6 @@ public class MigrationNotifier {
     private final NotificationPublisher publisher;
     private final ProjectRepository projectRepository;
 
-    /** §21 "Migration Started". */
     public void started(MigrationRun run) {
         try {
             publish(run.getCreatedBy(), NotificationTemplateName.MIGRATION_STARTED,
@@ -62,12 +36,6 @@ public class MigrationNotifier {
         }
     }
 
-    /**
-     * §21 "Migration Completed" and "Migration Failed" — whichever this run turned out to be.
-     *
-     * <p>One method for both because there is one moment: the engine settles a run once, and asking
-     * it to choose which notification to send would put the wording decision back in the engine.</p>
-     */
     public void finished(MigrationRun run) {
         try {
             if (run.getStatus() == MigrationStatus.COMPLETED) {
@@ -81,7 +49,6 @@ public class MigrationNotifier {
         }
     }
 
-    /** §21 "Retry Completed" — to whoever asked for the retry, who is standing on the screen. */
     public void retryCompleted(Long userId, Long projectId, Long runId, String profileName,
                                RetryOutcomeRes outcome) {
         try {
@@ -107,8 +74,6 @@ public class MigrationNotifier {
             log.warn("Could not publish a retry notification for run {}: {}", runId, e.getMessage());
         }
     }
-
-    // --- internals -------------------------------------------------------------------------------
 
     private void completed(MigrationRun run) {
         String body = count(run.getSuccessRows()) + " rows written"
@@ -140,13 +105,6 @@ public class MigrationNotifier {
         }
     }
 
-    /**
-     * The project, plus the person who started the run.
-     *
-     * <p>The starter is added explicitly rather than assumed to be a member: an administrator can
-     * start a run in a project they are not enrolled in, and the one person guaranteed to want the
-     * failure is the one who caused it.</p>
-     */
     private Set<Long> recipientsFor(MigrationRun run) {
         Set<Long> recipients = new LinkedHashSet<>();
         if (run.getCreatedBy() != null) {
@@ -154,7 +112,7 @@ public class MigrationNotifier {
         }
         List<Long> interested = projectRepository.findInterestedUserIds(run.getProjectId());
         if (interested != null) {
-            interested.stream().filter(java.util.Objects::nonNull).forEach(recipients::add);
+            interested.stream().filter(Objects::nonNull).forEach(recipients::add);
         }
         return recipients;
     }

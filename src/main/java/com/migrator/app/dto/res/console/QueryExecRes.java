@@ -5,13 +5,6 @@ import lombok.Getter;
 
 import java.util.List;
 
-/**
- * The result of submitting a script - which is either a refusal to run it, or what happened.
- *
- * <p>When {@code confirmationRequired} is true nothing was executed and {@link #results} is empty;
- * {@link #warnings} says why. The client shows them, and resubmits with the confirmed flag if the
- * user still means it. Everything else is a normal run.</p>
- */
 @Getter
 @Builder
 public class QueryExecRes {

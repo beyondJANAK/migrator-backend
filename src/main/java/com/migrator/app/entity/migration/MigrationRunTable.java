@@ -19,16 +19,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/**
- * One table pairing within one run - the progress row, and the checkpoint.
- *
- * <p>{@link #lastKey} is what makes a resume exact rather than approximate. It holds the primary
- * key of the last row committed, and the reader continues from strictly after it. That is keyset
- * pagination, and it is the platform review's §17 requirement for a reason: {@code OFFSET 50000}
- * makes the database walk fifty thousand rows it has already returned, so a large table gets slower
- * the further into it a run gets, and any concurrent write to the source silently shifts the window
- * and skips rows.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -39,8 +29,7 @@ import java.time.LocalDateTime;
 public class MigrationRunTable extends AuditActiveEntity {
 
     @Id
-    @SequenceGenerator(name = "migration_run_table_seq_gen",
-            sequenceName = "migration_run_table_seq", allocationSize = 1)
+    @SequenceGenerator(name = "migration_run_table_seq_gen", sequenceName = "migration_run_table_seq", allocationSize = 1)
     @GeneratedValue(generator = "migration_run_table_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 
@@ -87,13 +76,6 @@ public class MigrationRunTable extends AuditActiveEntity {
     @Builder.Default
     private long skippedRows = 0;
 
-    /**
-     * The source key of the last row committed, as text. Null before the first batch.
-     *
-     * <p>Text rather than a typed column because the source's key may be a {@code bigint}, a
-     * {@code uuid} or a natural string, and the run cannot know which until it reads the schema.
-     * The reader casts it back against the column's real type.</p>
-     */
     @Column(name = "last_key", length = 512)
     private String lastKey;
 
@@ -101,10 +83,6 @@ public class MigrationRunTable extends AuditActiveEntity {
     @Column(name = "key_column", length = 128)
     private String keyColumn;
 
-    /**
-     * True once the deferred second pass has run for this table (docs/RELATIONSHIPS.md §4). Kept
-     * per table so a resume does not repeat a pass that already completed.
-     */
     @Column(name = "deferred_done", nullable = false)
     @Builder.Default
     private boolean deferredDone = false;

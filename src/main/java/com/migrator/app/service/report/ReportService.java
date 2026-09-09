@@ -7,6 +7,7 @@ import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.res.report.FailureReportRes;
 import com.migrator.app.dto.res.report.MigrationSummaryRes;
 import com.migrator.app.dto.res.report.PerformanceReportRes;
@@ -27,10 +28,11 @@ import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.repo.migration.MigrationRunTableRepository;
 import com.migrator.app.repo.project.ProjectRepository;
+import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.access.RunAccess;
 import com.migrator.app.service.migration.PreflightService;
 import com.migrator.app.service.profile.ProfileService;
 import com.migrator.app.service.settings.SystemMetadataService;
-import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,30 +42,21 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
-/**
- * The four reports §18 asks for, plus the review's reconciliation.
- *
- * <p><b>Data only.</b> Nothing here renders anything - no PDF library, no layout, no page breaks.
- * Every report is a JSON document, and the screen that displays it is the same thing that prints
- * it. That split is deliberate: a server-side PDF is a second rendering of the same report that has
- * to be kept in step with the first by hand, and the two drift the moment either is edited. One
- * definition, rendered once.</p>
- *
- * <p>Every report is scoped to one finished run. "Reports across runs" is the history screen, which
- * already answers it; a report is the document you attach to a change record for one migration.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReportService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     /** Distinct failures listed individually. Beyond this the tail is noise, and the report says so. */
     private static final int FAILURE_DETAIL_LIMIT = 50;
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
-    private final com.migrator.app.service.access.RunAccess runAccess;
+    private final RunAccess runAccess;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final ReportMapper reportMapper;
@@ -76,8 +69,6 @@ public class ReportService {
     private final AuthenticatedUser authenticatedUser;
     private final String className = this.getClass().getName();
 
-    // --- §18 Migration Summary --------------------------------------------------------------
-
     public MigrationSummaryRes migrationSummary(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -86,22 +77,14 @@ public class ReportService {
         long tableTime = totalTableTimeMs(tables);
 
         Long duration = durationMs(run.getStartedAt(), run.getFinishedAt());
-        return MigrationSummaryRes.builder()
-                .meta(meta(ReportType.MIGRATION_SUMMARY, run))
-                .totalRows(run.getTotalRows())
-                .processedRows(run.getProcessedRows())
-                .successRows(run.getSuccessRows())
-                .failedRows(run.getFailedRows())
-                .skippedRows(run.getSkippedRows())
-                .openFailures(failedRecordRepository.countRetryable(runId, ""))
-                .durationMs(duration)
-                .rowsPerSecond(perSecond(run.getSuccessRows(), duration))
-                .tables(tables.stream().map(table -> toRes(table, tableTime)).toList())
-                .errorMessage(run.getErrorMessage())
-                .build();
+        MigrationSummaryRes mappedMigrationSummaryRes = nullAwareBeanUtils.copy(run, MigrationSummaryRes::new);
+        mappedMigrationSummaryRes.setMeta(meta(ReportType.MIGRATION_SUMMARY, run));
+        mappedMigrationSummaryRes.setOpenFailures(failedRecordRepository.countRetryable(runId, ""));
+        mappedMigrationSummaryRes.setDurationMs(duration);
+        mappedMigrationSummaryRes.setRowsPerSecond(perSecond(run.getSuccessRows(), duration));
+        mappedMigrationSummaryRes.setTables(tables.stream().map(table -> toRes(table, tableTime)).toList());
+        return mappedMigrationSummaryRes;
     }
-
-    // --- §18 Failure Report -----------------------------------------------------------------
 
     public FailureReportRes failureReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -109,20 +92,17 @@ public class ReportService {
         MigrationRun run = requireRun(projectId, runId);
         FailureReportRes.FailureTotalsRes totals = reportMapper.failureTotals(runId);
 
-        return FailureReportRes.builder()
-                .meta(meta(ReportType.FAILURE, run))
-                .totalFailures(totals.getTotal())
-                .dependencyFailures(totals.getDependencies())
-                .openFailures(totals.getOpen())
-                .resolvedFailures(totals.getResolved())
-                .discardedFailures(totals.getDiscarded())
-                .byCategory(reportMapper.failuresByCategory(runId))
-                .byTable(reportMapper.failuresByTable(runId))
-                .details(reportMapper.failureDetails(runId, FAILURE_DETAIL_LIMIT))
-                .build();
+        return new FailureReportRes(
+                meta(ReportType.FAILURE, run),
+                totals.getTotal(),
+                totals.getDependencies(),
+                totals.getOpen(),
+                totals.getResolved(),
+                totals.getDiscarded(),
+                reportMapper.failuresByCategory(runId),
+                reportMapper.failuresByTable(runId),
+                reportMapper.failureDetails(runId, FAILURE_DETAIL_LIMIT));
     }
-
-    // --- §18 Performance Report -------------------------------------------------------------
 
     public PerformanceReportRes performanceReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -143,21 +123,18 @@ public class ReportService {
                 .reversed());
 
         SummaryTableRes slowest = rows.isEmpty() ? null : rows.get(0);
-        return PerformanceReportRes.builder()
-                .meta(meta(ReportType.PERFORMANCE, run))
-                .totalDurationMs(duration)
-                .tableTimeMs(tableTime)
-                .successRows(run.getSuccessRows())
-                .rowsPerSecond(perSecond(run.getSuccessRows(), duration))
-                .batchSize(profile.getBatchSize())
-                .tables(rows)
-                .slowestTable(slowest == null ? null
-                        : slowest.getSourceTable() + " → " + slowest.getDestinationTable())
-                .slowestTableSharePercent(slowest == null ? null : slowest.getShareOfTimePercent())
-                .build();
+        return new PerformanceReportRes(
+                meta(ReportType.PERFORMANCE, run),
+                duration,
+                tableTime,
+                run.getSuccessRows(),
+                perSecond(run.getSuccessRows(), duration),
+                profile.getBatchSize(),
+                rows,
+                slowest == null ? null
+                        : slowest.getSourceTable() + " → " + slowest.getDestinationTable(),
+                slowest == null ? null : slowest.getShareOfTimePercent());
     }
-
-    // --- §18 Retry Report -------------------------------------------------------------------
 
     public RetryReportRes retryReport(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -165,34 +142,16 @@ public class ReportService {
         MigrationRun run = requireRun(projectId, runId);
         FailureReportRes.FailureTotalsRes totals = reportMapper.failureTotals(runId);
 
-        return RetryReportRes.builder()
-                .meta(meta(ReportType.RETRY, run))
-                .totalFailures(totals.getTotal())
-                .corrected(totals.getCorrected())
-                .retryAttempts(totals.getRetryAttempts())
-                .resolved(totals.getResolved())
-                .stillOpen(totals.getOpen())
-                .discarded(totals.getDiscarded())
-                .neededMultipleAttempts(totals.getMultipleAttempts())
-                .byActor(reportMapper.retryActors(runId))
-                .discards(reportMapper.discards(runId))
-                .build();
+        RetryReportRes mappedRetryReportRes = nullAwareBeanUtils.copy(totals, RetryReportRes::new);
+        mappedRetryReportRes.setMeta(meta(ReportType.RETRY, run));
+        mappedRetryReportRes.setTotalFailures(totals.getTotal());
+        mappedRetryReportRes.setStillOpen(totals.getOpen());
+        mappedRetryReportRes.setNeededMultipleAttempts(totals.getMultipleAttempts());
+        mappedRetryReportRes.setByActor(reportMapper.retryActors(runId));
+        mappedRetryReportRes.setDiscards(reportMapper.discards(runId));
+        return mappedRetryReportRes;
     }
 
-    // --- platform review §41 Reconciliation --------------------------------------------------
-
-    /**
-     * Counts the two databases and compares them.
-     *
-     * <p>Refused while the run is still going, and that refusal is the point rather than caution:
-     * reconciling a migration that is still writing would compare a moving target and report a
-     * mismatch that resolves itself a minute later. A check nobody can trust is worse than no
-     * check.</p>
-     *
-     * <p>Runs on the request thread and opens both databases, so it is slower than the other four -
-     * a count over a large table is a real scan. That cost is the whole value: it is the only report
-     * whose numbers do not come from this platform's own bookkeeping.</p>
-     */
     public ReconciliationRes reconciliation(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -215,73 +174,51 @@ public class ReportService {
         int notVerified = (int) tables.stream()
                 .filter(table -> table.getVerdict() == ReconcileVerdict.NOT_VERIFIED).count();
 
-        return ReconciliationRes.builder()
-                .meta(meta(ReportType.RECONCILIATION, run))
-                // Only a clean sweep counts. A run with one unverifiable table has not been
-                // reconciled, and saying otherwise is exactly the false assurance §41 is about.
-                .reconciled(mismatched == 0 && notVerified == 0 && !tables.isEmpty())
-                .tablesChecked(tables.size())
-                .tablesMatched(matched)
-                .tablesMismatched(mismatched)
-                .tablesNotVerified(notVerified)
-                .tables(tables)
-                .build();
+        return new ReconciliationRes(
+                meta(ReportType.RECONCILIATION, run),
+                mismatched == 0 && notVerified == 0 && !tables.isEmpty(),
+                tables.size(),
+                matched,
+                mismatched,
+                notVerified,
+                tables);
     }
 
-    // --- internals -------------------------------------------------------------------------------
-
     private ReportMetaRes meta(ReportType type, MigrationRun run) {
-        return ReportMetaRes.builder()
-                .type(type)
-                .title(type.getLabel())
-                .runId(run.getId())
-                .projectId(run.getProjectId())
-                .projectName(projectRepository.findById(run.getProjectId())
-                        .map(Project::getName).orElse(null))
-                .profileName(run.getProfileName())
-                .profileVersion(run.getProfileVersion())
-                // The names recorded on the run, not the profile's current ones — a report about
-                // last month's migration must not describe where the profile points today.
-                .sourceName(run.getSourceConnectionName())
-                .destinationName(run.getDestinationConnectionName())
-                .destinationProduction(run.isDestinationProduction())
-                .runStartedAt(run.getStartedAt())
-                .runFinishedAt(run.getFinishedAt())
-                .runStatus(run.getStatus().name())
-                .startedByName(usernameOf(run.getCreatedBy()))
-                .generatedAt(LocalDateTime.now())
-                .generatedByName(usernameOf(authenticatedUser.getId()))
-                .system(systemMetadataService.brand())
-                .build();
+        ReportMetaRes mappedReportMetaRes = nullAwareBeanUtils.copy(run, ReportMetaRes::new);
+        mappedReportMetaRes.setType(type);
+        mappedReportMetaRes.setTitle(type.getLabel());
+        mappedReportMetaRes.setRunId(run.getId());
+        mappedReportMetaRes.setProjectName(projectRepository.findById(run.getProjectId())
+                        .map(Project::getName).orElse(null));
+        mappedReportMetaRes.setSourceName(run.getSourceConnectionName());
+        mappedReportMetaRes.setDestinationName(run.getDestinationConnectionName());
+        mappedReportMetaRes.setRunStartedAt(run.getStartedAt());
+        mappedReportMetaRes.setRunFinishedAt(run.getFinishedAt());
+        mappedReportMetaRes.setRunStatus(run.getStatus().name());
+        mappedReportMetaRes.setStartedByName(usernameOf(run.getCreatedBy()));
+        mappedReportMetaRes.setGeneratedAt(LocalDateTime.now());
+        mappedReportMetaRes.setGeneratedByName(usernameOf(authenticatedUser.getId()));
+        mappedReportMetaRes.setSystem(systemMetadataService.brand());
+        return mappedReportMetaRes;
     }
 
     private SummaryTableRes toRes(MigrationRunTable table, long totalTableTimeMs) {
         Long duration = durationMs(table.getStartedAt(), table.getFinishedAt());
-        return SummaryTableRes.builder()
-                .runOrder(table.getRunOrder())
-                .sourceTable(table.getSourceTable())
-                .destinationTable(table.getDestinationTable())
-                .status(table.getStatus().name())
-                .estimatedRows(table.getEstimatedRows())
-                .processedRows(table.getProcessedRows())
-                .successRows(table.getSuccessRows())
-                .failedRows(table.getFailedRows())
-                .skippedRows(table.getSkippedRows())
-                .startedAt(table.getStartedAt())
-                .finishedAt(table.getFinishedAt())
-                .durationMs(duration)
-                .rowsPerSecond(perSecond(table.getSuccessRows(), duration))
-                .shareOfTimePercent(duration == null || totalTableTimeMs == 0
-                        ? null : round((duration * 100.0) / totalTableTimeMs))
-                .errorMessage(table.getErrorMessage())
-                .build();
+        SummaryTableRes mappedSummaryTableRes = nullAwareBeanUtils.copy(table, SummaryTableRes::new);
+        mappedSummaryTableRes.setStatus(table.getStatus().name());
+        mappedSummaryTableRes.setDurationMs(duration);
+        mappedSummaryTableRes.setRowsPerSecond(perSecond(table.getSuccessRows(), duration));
+        mappedSummaryTableRes.setShareOfTimePercent(duration == null || totalTableTimeMs == 0
+                        ? null : round((duration * 100.0) / totalTableTimeMs));
+        return mappedSummaryTableRes;
     }
 
     /** Time inside the table loops. The gap to wall-clock is preflight and the deferred pass. */
     private long totalTableTimeMs(List<MigrationRunTable> tables) {
         return tables.stream()
                 .map(table -> durationMs(table.getStartedAt(), table.getFinishedAt()))
-                .filter(java.util.Objects::nonNull)
+                .filter(Objects::nonNull)
                 .mapToLong(Long::longValue)
                 .sum();
     }
@@ -304,13 +241,6 @@ public class ReportService {
                 : userRepository.findInActiveById(userId).map(User::getUsername).orElse(null);
     }
 
-    /**
-     * Loads a run, refusing one from another project.
-     *
-     * <p>Through {@code requireProfile} as well, exactly as the run and failed-record services do:
-     * a report carries row counts and error messages out of somebody's production database, and
-     * being able to see a project is not the same as being allowed to read that.</p>
-     */
     private MigrationRun requireRun(Long projectId, Long runId) {
         runAccess.require(projectId, runId);
         projectAccess.assertCanAccess(projectId);

@@ -18,26 +18,14 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * The save-time guards on a column's rules (§11-§13).
- *
- * <p>Worth pinning because every one of these is a configuration that would look complete on screen
- * and fail at run time - a lookup with nowhere to look, a substring with a non-numeric length, a
- * foreign-key rule that does not name a column. Catching them at save is the difference between a
- * message and a half-finished migration.</p>
- *
- * <p>Only validation is exercised here; it is the part with no database in it. The repositories are
- * left null on purpose, so a test that accidentally reached one would fail loudly rather than
- * quietly asserting something else.</p>
- */
 class ColumnRuleServiceTest {
 
-    private final ColumnRuleService service = new ColumnRuleService(null, null, null);
+    private final ColumnRuleService service = new ColumnRuleService(null, null, null, null);
 
     private ColumnMappingReq column(ColumnMappingType type) {
         ColumnMappingReq row = new ColumnMappingReq();
         row.setDestinationColumn("country_id");
-        row.setMappingType(type);
+        row.setMappingType(type.name());
         row.setIncluded(true);
         return row;
     }
@@ -57,7 +45,7 @@ class ColumnRuleServiceTest {
         lookup.setLookupTable("countries");
         lookup.setMatchColumn("code");
         lookup.setReturnColumn("id");
-        lookup.setOnMissing(LookupMissingAction.FAIL_ROW);
+        lookup.setOnMissing(LookupMissingAction.FAIL_ROW.name());
         row.setLookup(lookup);
 
         assertDoesNotThrow(() -> service.assertRulesValid(row));
@@ -71,7 +59,7 @@ class ColumnRuleServiceTest {
         lookup.setLookupTable("countries");
         lookup.setMatchColumn("code");
         lookup.setReturnColumn("id");
-        lookup.setOnMissing(LookupMissingAction.USE_DEFAULT);
+        lookup.setOnMissing(LookupMissingAction.USE_DEFAULT.name());
         row.setLookup(lookup);
 
         assertThrows(BadRequestException.class, () -> service.assertRulesValid(row));
@@ -92,7 +80,7 @@ class ColumnRuleServiceTest {
         ColumnMappingReq row = column(ColumnMappingType.DIRECT);
         row.setSourceColumn("name");
         TransformationReq step = new TransformationReq();
-        step.setTransformationType(TransformationType.SUBSTRING);
+        step.setTransformationType(TransformationType.SUBSTRING.name());
         step.setPattern("0");
         step.setReplacement("three");
         row.setTransformations(List.of(step));
@@ -108,7 +96,7 @@ class ColumnRuleServiceTest {
     void customExpressionNeedsAnExpression() {
         ColumnMappingReq row = column(ColumnMappingType.DIRECT);
         TransformationReq step = new TransformationReq();
-        step.setTransformationType(TransformationType.CUSTOM_EXPRESSION);
+        step.setTransformationType(TransformationType.CUSTOM_EXPRESSION.name());
         row.setTransformations(List.of(step));
 
         assertThrows(BadRequestException.class, () -> service.assertRulesValid(row));
@@ -119,8 +107,8 @@ class ColumnRuleServiceTest {
     void foreignKeyRuleNeedsTableAndColumn() {
         ColumnMappingReq row = column(ColumnMappingType.DIRECT);
         ValidationRuleReq rule = new ValidationRuleReq();
-        rule.setRuleType(ValidationRuleType.FOREIGN_KEY);
-        rule.setSeverity(RuleSeverity.ERROR);
+        rule.setRuleType(ValidationRuleType.FOREIGN_KEY.name());
+        rule.setSeverity(RuleSeverity.ERROR.name());
         rule.setPattern("countries");
         row.setValidations(List.of(rule));
 
@@ -135,8 +123,8 @@ class ColumnRuleServiceTest {
     void rangeNeedsABound() {
         ColumnMappingReq row = column(ColumnMappingType.DIRECT);
         ValidationRuleReq rule = new ValidationRuleReq();
-        rule.setRuleType(ValidationRuleType.RANGE);
-        rule.setSeverity(RuleSeverity.WARNING);
+        rule.setRuleType(ValidationRuleType.RANGE.name());
+        rule.setSeverity(RuleSeverity.WARNING.name());
         row.setValidations(List.of(rule));
 
         assertThrows(BadRequestException.class, () -> service.assertRulesValid(row));
@@ -150,10 +138,10 @@ class ColumnRuleServiceTest {
     void argumentlessRulesAreFine() {
         ColumnMappingReq row = column(ColumnMappingType.DIRECT);
         ValidationRuleReq required = new ValidationRuleReq();
-        required.setRuleType(ValidationRuleType.REQUIRED);
-        required.setSeverity(RuleSeverity.ERROR);
+        required.setRuleType(ValidationRuleType.REQUIRED.name());
+        required.setSeverity(RuleSeverity.ERROR.name());
         TransformationReq trim = new TransformationReq();
-        trim.setTransformationType(TransformationType.TRIM);
+        trim.setTransformationType(TransformationType.TRIM.name());
         row.setValidations(List.of(required));
         row.setTransformations(List.of(trim));
 

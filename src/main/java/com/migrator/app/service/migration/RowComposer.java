@@ -1,28 +1,22 @@
 package com.migrator.app.service.migration;
 
 import com.migrator.app.dto.res.profile.ColumnMappingRes;
+import com.migrator.app.dto.res.profile.TransformationRes;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
+import com.migrator.app.enums.profile.ColumnMappingType;
+import com.migrator.app.enums.profile.TransformationType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
-/**
- * Turns one source row into the values that would be written (Project_Requirement.md §9, §11, §12).
- *
- * <p>The order is fixed and is the same everywhere it matters: <b>read, resolve, transform, default,
- * validate</b>. Reading is what the mapping type decides - a copy, a constant, a merge, a part of a
- * split, an expression, or a foreign key resolved elsewhere. Only then do the transformations run,
- * and only then is a default substituted for a null, because a default applied before the pipeline
- * would be transformed as though it had come from the source.</p>
- *
- * <p>One class for the dry run, the preview and - in slice 8 - the engine. That is the point: a
- * preview computed by different code from the run it is previewing is a preview of nothing.</p>
- */
+import static com.migrator.app.core.utils.common.StringUtils.splitCsvStripped;
+
 @Component
 @RequiredArgsConstructor
 public class RowComposer {
@@ -71,14 +65,13 @@ public class RowComposer {
             before = read(row, mapping);
             Object value = before;
 
-            if (mapping.getMappingType() == com.migrator.app.enums.profile.ColumnMappingType.LOOKUP) {
+            if (mapping.getMappingType() == ColumnMappingType.LOOKUP) {
                 // Resolution happens before the transformations, because what is transformed is the
                 // key that will be written, not the business value that found it.
                 value = lookups.resolve(mapping, value);
             }
             value = transformer.apply(value, mapping.getTransformations(), row);
 
-            // §9 "Null handling", in the order the two settings are described in: blank becomes
             // null only if the mapping says so, and the default then fills a null - which is what
             // makes the two of them together mean "an empty string gets the default".
             if (mapping.isBlankAsNull() && value instanceof String text && text.isBlank()) {
@@ -94,7 +87,10 @@ public class RowComposer {
         } catch (RuntimeException e) {
             // Anything unforeseen is still one row's problem, not the run's. Swallowing it into a
             // failed value keeps a dry run over a million rows from ending at the first surprise.
-            return new ComposedValue(mapping.getDestinationColumn(), before, null,
+            return new ComposedValue(
+                    mapping.getDestinationColumn(),
+                    before,
+                    null,
                     MigrationErrorCategory.TRANSFORM,
                     e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
@@ -125,7 +121,7 @@ public class RowComposer {
                     "This column is split from " + mapping.getSourceColumn()
                             + " but no delimiter is set.", raw);
         }
-        String[] parts = transformer.asText(raw).split(java.util.regex.Pattern.quote(separator), -1);
+        String[] parts = transformer.asText(raw).split(Pattern.quote(separator), -1);
         int index = mapping.getSplitIndex() == null ? 0 : mapping.getSplitIndex();
         // A part that is not there is null rather than a failure: "Ada" split on a space has no
         // second part, and a person with one name is data, not an error.
@@ -133,7 +129,7 @@ public class RowComposer {
     }
 
     private Object merge(Map<String, Object> row, ColumnMappingRes mapping) {
-        List<String> columns = splitCsv(mapping.getSourceColumns());
+        List<String> columns = splitCsvStripped(mapping.getSourceColumns());
         String separator = mapping.getSeparator() == null ? "" : mapping.getSeparator();
         List<String> parts = new ArrayList<>(columns.size());
         for (String column : columns) {
@@ -150,13 +146,6 @@ public class RowComposer {
         return parts.isEmpty() ? null : String.join(separator, parts);
     }
 
-    /**
-     * A column's value, matched case-insensitively and accepting an {@code alias.column} name.
-     *
-     * <p>The alias form is what a joined source (docs/RELATIONSHIPS.md §5) produces, and the case
-     * insensitivity is because PostgreSQL folds unquoted identifiers to lower case while the
-     * profile stores whatever the user typed.</p>
-     */
     private Object valueOf(Map<String, Object> row, String column) {
         if (column == null) {
             return null;
@@ -164,7 +153,7 @@ public class RowComposer {
         if (row.containsKey(column)) {
             return row.get(column);
         }
-        String wanted = column.toLowerCase(java.util.Locale.ROOT);
+        String wanted = column.toLowerCase(Locale.ROOT);
         for (Map.Entry<String, Object> entry : row.entrySet()) {
             if (entry.getKey().equalsIgnoreCase(wanted)) {
                 return entry.getValue();
@@ -185,21 +174,12 @@ public class RowComposer {
         return new LinkedHashMap<>(raw);
     }
 
-    private com.migrator.app.dto.res.profile.TransformationRes expressionStep(String expression) {
-        return com.migrator.app.dto.res.profile.TransformationRes.builder()
-                .transformationType(com.migrator.app.enums.profile.TransformationType.CUSTOM_EXPRESSION)
+    private TransformationRes expressionStep(String expression) {
+        return TransformationRes.builder()
+                .transformationType(TransformationType.CUSTOM_EXPRESSION)
                 .expression(expression)
                 .enabled(true)
                 .build();
     }
 
-    private List<String> splitCsv(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        return Arrays.stream(value.split(","))
-                .map(String::strip)
-                .filter(part -> !part.isEmpty())
-                .toList();
-    }
 }

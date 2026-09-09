@@ -4,25 +4,14 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.connection.ConnectionRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface ConnectionMapper {
 
-    /**
-     * A project's connections, filtered to the environments the caller may work in.
-     *
-     * <p>Three filters, all inside the SQL so this stays one query: the optional environment the
-     * screen is filtering by, the search box, and - the one that matters for safety - the caller's
-     * own reach. A member assigned to QA only never sees Production's connection rows, let alone
-     * their hostnames. {@code seesAll} is true for whoever administers projects app-wide.</p>
-     *
-     * <p>No password column is selected. It is not omitted from the DTO alone; it never leaves the
-     * database on this path at all.</p>
-     */
     @Select("""
             select c.id             as id,
                    c.project_id     as projectId,
@@ -70,4 +59,15 @@ public interface ConnectionMapper {
             order by c.name
             """)
     List<DropdownRes> getConnectionOptions(Long environmentId);
+
+    @Select("""
+            select c.id, c.project_id, c.environment_id, e.name as environmentName,
+                   c.code, c.name, c.description, c.host, c.port, c.database_name, c.schema_name,
+                   c.username, c.ssl_enabled, c.enabled, c.access_mode,
+                   coalesce(e.production, false) as production
+            from db_connections c
+            left join environments e on e.id = c.environment_id and e.is_active = true
+            where c.id = #{id} and c.is_active = true
+            """)
+    Optional<ConnectionRes> getConnectionById(Long id);
 }

@@ -7,7 +7,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Save-or-update a user (id null = create) - Project_Requirement.md §1. */
 @Getter
 @Setter
 public class UserReq {

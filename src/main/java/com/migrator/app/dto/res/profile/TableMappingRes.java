@@ -11,13 +11,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/**
- * One saved table mapping, with the state of the column work underneath it.
- *
- * <p>{@link #columnCount} being zero is the thing the wizard has to be able to show: a table that
- * is included in the run but has no columns mapped would migrate nothing, and that is invisible
- * from the table row alone.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -45,8 +38,6 @@ public class TableMappingRes {
 
     private long includedColumnCount;
 
-    // --- primary key handling (§10) and table-scoped validation (§13) -------------------------
-
     private WriteMode writeMode;
 
     private String keyColumns;
@@ -59,13 +50,7 @@ public class TableMappingRes {
 
     private boolean validateForeignKeys;
 
-    /**
-     * A numeric source column whose total reconciliation compares across the two databases
-     * (platform review §41). Null on most tables — a checksum is opt-in per table.
-     */
     private String reconcileChecksumColumn;
-
-    // --- cross-table identity (docs/RELATIONSHIPS.md §2, §5, §7) ------------------------------
 
     private String logicalEntity;
 
@@ -82,6 +67,5 @@ public class TableMappingRes {
 
     private String keySourceColumn;
 
-    /** §5 - the source tables joined into this one. Never null; empty when there are none. */
     private List<SourceJoinRes> sourceJoins;
 }

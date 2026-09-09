@@ -5,20 +5,6 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Which PostgreSQL types this platform can actually read and write (platform review §28).
- *
- * <p>Separate from {@code TypeCompatibility}, which answers a different question. That one asks
- * whether a <i>pairing</i> is sensible - text into a date is worth a warning. This one asks whether
- * the platform can handle the type <b>at all</b>, on either side, whatever it is paired with. An
- * array column is not an incompatible pairing; it is a column the reader and writer have no
- * representation for, and the honest thing is to name it during preflight rather than fail on row
- * one of a run.</p>
- *
- * <p>Three levels rather than two, because "we cannot do this" and "this works if the data is what
- * you think it is" are genuinely different answers and collapsing them would either block work that
- * is fine or wave through work that is not.</p>
- */
 @Component
 public class PostgresTypeSupport {
 

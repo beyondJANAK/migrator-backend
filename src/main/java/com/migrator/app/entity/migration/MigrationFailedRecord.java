@@ -22,23 +22,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/**
- * One record that did not migrate (Project_Requirement.md §16, platform review §13).
- *
- * <p>Stores enough to recreate the attempt without going back to the source: the source payload as
- * read, the transformed payload as it would have been written, where it was going, and what went
- * wrong in a category as well as in words. That completeness is the difference between a
- * failed-record screen that is useful and one that is a list of error strings - and it is what lets
- * slice 9 retry a record after the source database has already been decommissioned.</p>
- *
- * <p>The engine writes these. Slice 9 adds the correction overrides and the retry history on top;
- * the shape is settled here so those are new columns on a table that already means the right thing
- * rather than a migration of everything written before them.</p>
- *
- * <p><b>A correction never writes to the source.</b> The source database is read-only to this
- * platform in every flow, so an edit in the failed queue is stored against this row and the retry
- * reads the override in preference to the original.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -53,8 +36,7 @@ import java.time.LocalDateTime;
 public class MigrationFailedRecord extends AuditActiveEntity {
 
     @Id
-    @SequenceGenerator(name = "migration_failed_record_seq_gen",
-            sequenceName = "migration_failed_record_seq", allocationSize = 50)
+    @SequenceGenerator(name = "migration_failed_record_seq_gen", sequenceName = "migration_failed_record_seq")
     @GeneratedValue(generator = "migration_failed_record_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 
@@ -116,21 +98,6 @@ public class MigrationFailedRecord extends AuditActiveEntity {
     @Builder.Default
     private int retryCount = 0;
 
-    // --- slice 9: corrections, retries and their outcome ------------------------------------
-
-    /**
-     * The source payload as a person edited it, JSON. Null until somebody corrects the record.
-     *
-     * <p>Stored <b>beside</b> {@link #sourcePayload} rather than over it, so the original is always
-     * recoverable and a correction that made things worse can be seen for what it was. A retry reads
-     * this in preference to the original; nothing ever writes back to the source database.</p>
-     *
-     * <p>It is the <em>source</em> row that is corrected, not the transformed one. A migration's
-     * value is in its mapping - trimming, lookups, expressions, validation - and letting someone
-     * hand-write the destination row would skip all of it and put an unvalidated row in a production
-     * table. Correcting the input and re-running the whole mapping keeps every guarantee the engine
-     * makes on the first attempt.</p>
-     */
     @Column(name = "corrected_payload", columnDefinition = "text")
     private String correctedPayload;
 

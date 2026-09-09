@@ -1,12 +1,12 @@
 package com.migrator.app.service.account;
 
-import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.config.security.jwt.JwtService;
+import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.exception.UnauthorizedException;
+import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
-import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.dto.req.account.AuthReq;
 import com.migrator.app.dto.req.account.RefreshTokenReq;
 import com.migrator.app.dto.res.account.AuthRes;
@@ -14,26 +14,16 @@ import com.migrator.app.entity.account.User;
 import com.migrator.app.enums.audit.AuditAction;
 import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.service.audit.AuditWriter;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import io.jsonwebtoken.Claims;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
-/**
- * Slice 0 scope: login only. Full user CRUD / activate-deactivate / reset-password is a
- * later slice (Project_Requirement.md §1).
- *
- * <p>Deviation from the reference AuthService: this uses PasswordEncoder.matches directly
- * instead of routing through Spring's AuthenticationManager + a UserDetailsService. The
- * reference wiring (UserDetailInfoService, custom UserDetails) exists to plug into
- * @PreAuthorize-style authorities later; since this project's authorization model is the same
- * explicit service-level checks the pattern doc documents (§22.1), the extra indirection isn't
- * needed yet and can be introduced when role-based method security actually lands.</p>
- */
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -44,24 +34,13 @@ public class AuthService {
     private final AuditWriter auditWriter;
     private final String className = this.getClass().getName();
 
-    /**
-     * §23 records every outcome of this method, not just the good one.
-     *
-     * <p>The two refusals below are deliberately indistinguishable to the caller - "no such user"
-     * and "wrong password" are one message, or the login form becomes a way of finding out which
-     * usernames exist. The audit trail keeps them apart, because on this side of the wall the
-     * difference is the whole point: attempts against an account that does not exist are somebody
-     * guessing at names, and repeated failures against one that does are somebody guessing at a
-     * password.</p>
-     */
     public AuthRes login(AuthReq req, HttpServletRequest request) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
 
-        User user = userRepository.findByUsername(req.getUsername()).orElse(null);
-        if (user == null) {
+        User user = userRepository.findByUsername(req.getUsername()).orElseThrow(() -> {
             auditWriter.signIn(AuditAction.LOGIN_FAILED, null, req.getUsername(), request);
-            throw new UnauthorizedException(Message.INVALID_CREDENTIALS);
-        }
+            return new UnauthorizedException(Message.INVALID_CREDENTIALS);
+        });
 
         if (!passwordEncoder.matches(req.getPassword(), user.getPasswordHash())) {
             auditWriter.signIn(AuditAction.LOGIN_FAILED, user.getId(), req.getUsername(), request);
@@ -74,19 +53,14 @@ public class AuthService {
         Map<String, Object> claims = new HashMap<>();
         claims.put("email", user.getEmail());
         claims.put("sv", user.getSessionVersion());
-        claims.put("sid", java.util.UUID.randomUUID().toString());
+        claims.put("sid", UUID.randomUUID().toString());
 
         String accessToken = jwtService.generateToken(user.getId(), user.getUsername(), claims);
         String refreshToken = jwtService.generateRefreshToken(user.getId(), user.getUsername(), claims);
 
         auditWriter.signIn(AuditAction.LOGIN, user.getId(), user.getUsername(), request);
 
-        return AuthRes.builder()
-                .accessToken(accessToken)
-                .refreshToken(refreshToken)
-                .userId(user.getId())
-                .username(user.getUsername())
-                .build();
+        return new AuthRes(accessToken, refreshToken, user.getId(), user.getUsername());
     }
 
     /**
@@ -133,11 +107,10 @@ public class AuthService {
         claims.put("sv", refreshClaims.get("sv", Number.class).longValue());
         claims.put("sid", refreshClaims.get("sid", String.class));
 
-        return AuthRes.builder()
-                .accessToken(jwtService.generateToken(user.getId(), user.getUsername(), claims))
-                .refreshToken(jwtService.generateRefreshToken(user.getId(), user.getUsername(), claims))
-                .userId(user.getId())
-                .username(user.getUsername())
-                .build();
+        return new AuthRes(
+                jwtService.generateToken(user.getId(), user.getUsername(), claims),
+                jwtService.generateRefreshToken(user.getId(), user.getUsername(), claims),
+                user.getId(),
+                user.getUsername());
     }
 }

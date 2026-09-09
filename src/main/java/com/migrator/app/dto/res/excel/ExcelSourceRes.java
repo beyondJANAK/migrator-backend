@@ -9,7 +9,6 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/** An uploaded workbook (Project_Requirement.md §7). */
 @Getter
 @Setter
 @Builder

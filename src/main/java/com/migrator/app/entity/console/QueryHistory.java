@@ -17,19 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * A statement that was run through the console, kept whether it succeeded or failed.
- *
- * <p>Two jobs. The everyday one is recall: the query that worked last Tuesday is worth getting
- * back without rewriting it. The other is accountability - this table is the record of who ran
- * what against a production database, which is the obvious question the moment a console exists at
- * all. That is why a failed statement is recorded too: an attempted DROP is exactly as interesting
- * as a successful one.</p>
- *
- * <p>Rows are written per <em>statement</em>, not per execution, so a script of five statements
- * leaves five rows. Each one carries its own outcome, because the third can fail while the first
- * two already committed.</p>
- */
 @Getter
 @Setter
 @Builder

@@ -11,30 +11,29 @@ import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.entity.excel.ExcelSource;
-import com.migrator.app.enums.profile.SourceKind;
-import com.migrator.app.repo.excel.ExcelSourceRepository;
-import com.migrator.app.service.migration.source.SourceHandle;
-import com.migrator.app.service.migration.source.SourceReaders;
 import com.migrator.app.entity.environment.Environment;
+import com.migrator.app.entity.excel.ExcelSource;
 import com.migrator.app.entity.profile.MigrationProfile;
 import com.migrator.app.enums.migration.IssueSeverity;
 import com.migrator.app.enums.migration.PreflightCheck;
 import com.migrator.app.enums.profile.ColumnMappingType;
 import com.migrator.app.enums.profile.ResolvePhase;
 import com.migrator.app.enums.profile.ResolveVia;
+import com.migrator.app.enums.profile.SourceKind;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
+import com.migrator.app.repo.excel.ExcelSourceRepository;
+import com.migrator.app.service.access.ProjectAccess;
 import com.migrator.app.service.connection.DynamicDataSourceService;
+import com.migrator.app.service.migration.source.SourceHandle;
+import com.migrator.app.service.migration.source.SourceReaders;
 import com.migrator.app.service.profile.MappingService;
 import com.migrator.app.service.profile.ProfileService;
 import com.migrator.app.service.profile.TypeCompatibility;
-import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -43,19 +42,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Can this profile run right now (platform review §20)?
- *
- * <p>Its own step, not the dry run's first phase. The failures it catches - a destination column
- * renamed after the profile was written, a connection that has since been disabled, foreign keys
- * that form a cycle - are not data problems, and finding them should not cost a pass over the
- * source. Slice 8 runs exactly this before every real execution too, which is the point: the check
- * that protects a production run must not be one somebody has to remember to press.</p>
- *
- * <p>Everything here is read-only and everything is reported rather than thrown. A preflight that
- * stopped at the first problem would have to be run once per problem, and the profile that has one
- * missing column usually has three.</p>
- */
+import static com.migrator.app.core.utils.common.ExceptionUtils.rootMessage;
+import static com.migrator.app.core.utils.common.StringUtils.splitCsvStripped;
+
 @Service
 @RequiredArgsConstructor
 public class PreflightService {
@@ -98,26 +87,11 @@ public class PreflightService {
         return resolve(projectId, profileId).preflight();
     }
 
-    /**
-     * Runs every check and returns the schema it read while doing so.
-     *
-     * <p>Introspection is the expensive part - two round trips per table pairing - and the dry run
-     * needs exactly the same facts to compose its rows. Handing them back rather than letting it
-     * ask again is the difference between one pass over the catalogues and two.</p>
-     */
     public Resolved resolve(Long projectId, Long profileId) {
         projectAccess.assertCanAccess(projectId);
         return resolve(projectId, profileId, true);
     }
 
-    /**
-     * The same checks, run by the engine on a background thread.
-     *
-     * <p>{@code asCaller = false} skips only the caller-reachability check on the two connections.
-     * That question was answered when the run was started, on a request thread; there is no current
-     * user here to ask it of, and the request-scoped bean that would answer it throws rather than
-     * denying when touched off a request.</p>
-     */
     public Resolved resolveForEngine(Long projectId, Long profileId) {
         // No project-access assertion here, and that is the whole point of this method existing.
         // It runs on the migration executor, where there is no request and no current user —
@@ -139,7 +113,7 @@ public class PreflightService {
 
         // The one place a source kind is turned into something readable. Everything below this line
         // - and everything in the engine - holds a SourceHandle and cannot ask what is inside it,
-        // which is the platform review's §8 rule made structural rather than a convention.
+
         SourceHandle source = openSource(profile, checks);
         boolean connectionsUsable = checkConnections(source, destination, checks);
         List<TableMappingRes> included = profileService.listTableMappings(profile).stream()
@@ -178,12 +152,17 @@ public class PreflightService {
             order = checkOrder(included, columnsByTable, destination, destinationColumns, checks);
         }
 
-        return new Resolved(profile, source, destination, included, columnsByTable,
-                sourceColumns, destinationColumns, order,
+        return new Resolved(
+                profile,
+                source,
+                destination,
+                included,
+                columnsByTable,
+                sourceColumns,
+                destinationColumns,
+                order,
                 report(checks, order, System.currentTimeMillis() - startedAt));
     }
-
-    // --- connections ---------------------------------------------------------------------------
 
     /** True when both databases can actually be opened; false stops the schema checks below. */
     private boolean checkConnections(SourceHandle source, DbConnection destination,
@@ -222,14 +201,6 @@ public class PreflightService {
         return usable;
     }
 
-    /**
-     * The profile's source, as something a reader can be pointed at.
-     *
-     * <p>Returns null rather than throwing when the source is gone, so preflight reports it as a
-     * blocking check alongside everything else it found instead of failing the whole request. A
-     * profile whose connection was deleted has usually got other problems too, and seeing them
-     * together is the point of preflight.</p>
-     */
     private SourceHandle openSource(MigrationProfile profile, List<PreflightCheckRes> checks) {
         if (profile.getSourceKind() == SourceKind.EXCEL) {
             ExcelSource workbook = EntityLookupUtil.findByIdOrNull(
@@ -258,13 +229,6 @@ public class PreflightService {
         return SourceHandle.ofDatabase(connection);
     }
 
-    /**
-     * Whether the source can actually be read.
-     *
-     * <p>For a database that is a live {@code select 1}. For a workbook there is nothing to dial:
-     * the file was parsed at upload and {@link #openSource} already refused it if that failed, so
-     * reaching here means it is readable.</p>
-     */
     private boolean sourceReachable(SourceHandle source, List<PreflightCheckRes> checks) {
         return !source.kind().isDatabase()
                 || reachable(source.requireConnection(), "source", checks);
@@ -287,14 +251,6 @@ public class PreflightService {
         }
     }
 
-    /**
-     * The destination's tables.
-     *
-     * <p>Kept apart from the source's datasets, and deliberately typed to a connection. The
-     * destination is always a database - there is no migrating <em>into</em> a spreadsheet - and
-     * routing it through {@code SourceHandle} for the sake of symmetry would claim a generality that
-     * does not exist and cannot be tested.</p>
-     */
     private Set<String> destinationTables(DbConnection connection, List<PreflightCheckRes> checks) {
         try {
             Set<String> names = new LinkedHashSet<>();
@@ -323,8 +279,6 @@ public class PreflightService {
             return Set.of();
         }
     }
-
-    // --- one table pairing ---------------------------------------------------------------------
 
     private void checkTable(TableMappingRes table, SourceHandle source, DbConnection destination,
                             Set<String> sourceTables, Set<String> destinationTables,
@@ -413,7 +367,6 @@ public class PreflightService {
 
         checkTypes(table, column, destination, checks);
 
-        // §4 - a deferred column is written by a second pass, which is only possible where the
         // destination will hold a null in the meantime. The profile refuses this on save; the
         // schema can change afterwards, which is exactly what preflight is for.
         if (column.getResolvePhase() == ResolvePhase.DEFERRED && !destination.isNullable()) {
@@ -464,13 +417,6 @@ public class PreflightService {
         }
     }
 
-    /**
-     * A destination column that will not take a null and that nothing fills.
-     *
-     * <p>The most common way a mapping that looks finished fails on row one, and it is invisible in
-     * the editor: the column simply is not in the list of things anybody mapped. Primary keys and
-     * columns with a default are excluded, since the database fills those itself.</p>
-     */
     private void checkRequiredColumnsFilled(TableMappingRes table, List<ColumnMappingRes> included,
                                             List<SchemaColumnRes> destinationSchema,
                                             List<PreflightCheckRes> checks) {
@@ -492,17 +438,6 @@ public class PreflightService {
         }
     }
 
-    /**
-     * Whether a run could stop and continue part-way through this table.
-     *
-     * <p>The engine reads by keyset, which needs one column to walk and compare on. A table with a
-     * composite primary key or none at all is read in a single unpaginated pass instead: correct,
-     * and not resumable - pausing mid-table means re-reading it from the start on resume. Worth
-     * knowing before a run of several hours rather than after one.</p>
-     *
-     * <p>A warning and never a blocker. Plenty of real tables have no surrogate key, and refusing to
-     * migrate them would be a far bigger problem than the one being reported.</p>
-     */
     private void checkResumable(SourceHandle source, TableMappingRes table,
                                 List<SchemaColumnRes> sourceSchema,
                                 List<PreflightCheckRes> checks) {
@@ -519,7 +454,7 @@ public class PreflightService {
 
     private void checkKeyColumns(TableMappingRes table, Map<String, SchemaColumnRes> destinationByName,
                                  List<PreflightCheckRes> checks) {
-        for (String keyColumn : splitCsv(table.getKeyColumns())) {
+        for (String keyColumn : splitCsvStripped(table.getKeyColumns())) {
             if (!destinationByName.containsKey(keyColumn.toLowerCase(Locale.ROOT))) {
                 add(checks, PreflightCheck.KEY_COLUMNS_MISSING, IssueSeverity.BLOCKER, table,
                         "The key column " + keyColumn + " is not in " + table.getDestinationTable()
@@ -530,7 +465,7 @@ public class PreflightService {
 
     private void checkBusinessKey(TableMappingRes table, Set<String> sourceColumnNames,
                                   List<PreflightCheckRes> checks) {
-        for (String keyColumn : splitCsv(table.getSourceBusinessKey())) {
+        for (String keyColumn : splitCsvStripped(table.getSourceBusinessKey())) {
             if (!sourceColumnNames.contains(bareName(keyColumn))) {
                 add(checks, PreflightCheck.BUSINESS_KEY_COLUMN_MISSING, IssueSeverity.BLOCKER, table,
                         "The business key names " + keyColumn + ", which is not in "
@@ -559,7 +494,7 @@ public class PreflightService {
             // refer to and therefore what the missing-column check has to know about.
             joinedNames.forEach(name -> availableColumns.add(name.toLowerCase(Locale.ROOT)));
 
-            for (String pair : splitCsv(join.getJoinOn())) {
+            for (String pair : splitCsvStripped(join.getJoinOn())) {
                 String[] sides = pair.split("=");
                 if (sides.length != 2) {
                     continue;
@@ -580,16 +515,6 @@ public class PreflightService {
         }
     }
 
-    // --- identity and lookups --------------------------------------------------------------------
-
-    /**
-     * Whether every reference has something to resolve against (docs/RELATIONSHIPS.md §2, §3).
-     *
-     * <p>Two different failures, and the second is the subtle one. A lookup naming an entity no
-     * included mapping produces resolves for nobody. A lookup naming one that is produced <i>after
-     * this table runs</i> resolves for nobody either - and that one is invisible in the editor,
-     * because the configuration is perfectly correct and only the order is wrong.</p>
-     */
     private void checkIdentity(List<TableMappingRes> included,
                                Map<Long, List<ColumnMappingRes>> columnsByTable,
                                List<PreflightCheckRes> checks) {
@@ -630,15 +555,6 @@ public class PreflightService {
         }
     }
 
-    // --- ordering --------------------------------------------------------------------------------
-
-    /**
-     * The order the destination's foreign keys demand, and the cycles that make one impossible.
-     *
-     * <p>Deferred columns are removed from the graph first. That is not an optimisation - it is
-     * what deferring <i>is</i>: a column filled by a second pass imposes no ordering constraint,
-     * which is precisely how a cycle becomes writable.</p>
-     */
     private List<String> checkOrder(List<TableMappingRes> included,
                                     Map<Long, List<ColumnMappingRes>> columnsByTable,
                                     DbConnection destination,
@@ -704,8 +620,6 @@ public class PreflightService {
         return ordering.order();
     }
 
-    // --- assembling the report ---------------------------------------------------------------------
-
     private PreflightRes report(List<PreflightCheckRes> checks, List<String> order, long elapsedMs) {
         // Blockers first: the list is read top-down and the things that stop a run belong there.
         List<PreflightCheckRes> sorted = checks.stream()
@@ -714,14 +628,7 @@ public class PreflightService {
                 .toList();
         long blockers = sorted.stream().filter(check -> check.getSeverity().isBlocker()).count();
 
-        return PreflightRes.builder()
-                .passed(blockers == 0)
-                .blockerCount(blockers)
-                .warningCount(sorted.size() - blockers)
-                .elapsedMs(elapsedMs)
-                .checks(sorted)
-                .tableOrder(order)
-                .build();
+        return new PreflightRes(blockers == 0, blockers, sorted.size() - blockers, elapsedMs, sorted, order);
     }
 
     private void add(List<PreflightCheckRes> checks, PreflightCheck check, IssueSeverity severity,
@@ -731,20 +638,17 @@ public class PreflightService {
 
     private void add(List<PreflightCheckRes> checks, PreflightCheck check, IssueSeverity severity,
                      TableMappingRes table, String detail, String columnName) {
-        checks.add(PreflightCheckRes.builder()
-                .check(check)
-                .title(check.getTitle())
-                .category(check.getCategory())
-                .severity(severity)
-                .detail(detail)
-                .tableMappingId(table == null ? null : table.getId())
-                .sourceTable(table == null ? null : table.getSourceTable())
-                .destinationTable(table == null ? null : table.getDestinationTable())
-                .columnName(columnName)
-                .build());
+        checks.add(new PreflightCheckRes(
+                check,
+                check.getTitle(),
+                check.getCategory(),
+                severity,
+                detail,
+                table == null ? null : table.getId(),
+                table == null ? null : table.getSourceTable(),
+                table == null ? null : table.getDestinationTable(),
+                columnName));
     }
-
-    // --- helpers -----------------------------------------------------------------------------------
 
     /** Introspects a table once per preflight, however many mappings mention it. */
     /** Introspects a destination table once per preflight, however many mappings target it. */
@@ -775,7 +679,7 @@ public class PreflightService {
         return switch (column.getMappingType()) {
             case DIRECT, SPLIT, LOOKUP -> column.getSourceColumn() == null
                     ? List.of() : List.of(column.getSourceColumn());
-            case MERGE -> splitCsv(column.getSourceColumns());
+            case MERGE -> splitCsvStripped(column.getSourceColumns());
             // A constant reads nothing, and an expression names its columns inside a string this
             // check has no business parsing - the dry run answers that one against real rows.
             case CONSTANT, EXPRESSION -> List.of();
@@ -794,21 +698,4 @@ public class PreflightService {
         return (dot > 0 ? column.substring(dot + 1) : column).strip().toLowerCase(Locale.ROOT);
     }
 
-    private List<String> splitCsv(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        return Arrays.stream(value.split(","))
-                .map(String::strip)
-                .filter(part -> !part.isEmpty())
-                .toList();
-    }
-
-    private String rootMessage(Throwable error) {
-        Throwable cause = error;
-        while (cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        return cause.getMessage() == null ? error.toString() : cause.getMessage();
-    }
 }

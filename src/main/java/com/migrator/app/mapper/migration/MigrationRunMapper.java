@@ -2,24 +2,16 @@ package com.migrator.app.mapper.migration;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.dto.res.migration.MigrationRunRes;
+import com.migrator.app.dto.res.migration.RunFailureSummaryRes;
+import com.migrator.app.dto.res.migration.RunTableRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
 
 @Mapper
 public interface MigrationRunMapper {
 
-    /**
-     * A project's runs, newest first.
-     *
-     * <p>{@code startedByName} is left-joined from the user who created the row, and the join is
-     * deliberately not filtered on {@code is_active}: history says who ran a migration, and that
-     * fact does not expire when the account is deactivated.</p>
-     *
-     * <p>The mapping snapshot is deliberately <b>not</b> selected. It is the largest column in the
-     * table by a wide margin and nothing in a list renders it; fetching it per row would make paging
-     * through history proportional to the size of the profiles rather than the number of runs.</p>
-     */
     @Select("""
             select r.id                    as id,
                    r.project_id            as projectId,
@@ -53,4 +45,21 @@ public interface MigrationRunMapper {
             order by r.id desc
             """)
     Page<MigrationRunRes> getRuns(Long projectId, String status, Long profileId, String searchValue, Page<MigrationRunRes> page);
+
+    @Select("""
+            select id, table_mapping_id, source_table, destination_table, run_order, status,
+                   estimated_rows, processed_rows, success_rows, failed_rows, skipped_rows,
+                   deferred_done, started_at, finished_at, error_message
+            from migration_run_tables where run_id = #{runId} and is_active = true order by run_order
+            """)
+    List<RunTableRes> getRunTables(Long runId);
+
+    @Select("""
+            select error_category as category, error_column as columnName, error_message as message,
+                   count(*) as occurrences from migration_failed_records
+            where run_id = #{runId} and is_active = true
+            group by error_category, error_column, error_message
+            order by count(*) desc limit #{limit}
+            """)
+    List<RunFailureSummaryRes> getFailureSummary(Long runId, int limit);
 }

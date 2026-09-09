@@ -8,7 +8,6 @@ import lombok.Setter;
 
 import java.util.List;
 
-/** §18 "Migration Summary" — what the run did, table by table. */
 @Getter
 @Setter
 @Builder
@@ -37,12 +36,5 @@ public class MigrationSummaryRes {
 
     private List<SummaryTableRes> tables;
 
-    /**
-     * Why the run stopped, when it stopped for a reason that was not a row.
-     *
-     * <p>Kept on the summary rather than only in the failure report: a run that died on a dropped
-     * connection has no failed records at all, and a summary that showed zero failures without this
-     * line would read as a clean success.</p>
-     */
     private String errorMessage;
 }

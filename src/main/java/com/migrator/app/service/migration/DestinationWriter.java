@@ -1,8 +1,10 @@
 package com.migrator.app.service.migration;
 
+import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.entity.connection.DbConnection;
+import com.migrator.app.entity.migration.MigrationRun;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.enums.profile.DuplicateAction;
 import com.migrator.app.enums.profile.WriteMode;
@@ -10,46 +12,31 @@ import com.migrator.app.service.connection.DynamicDataSourceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlTypeValue;
+import org.springframework.jdbc.core.StatementCreatorUtils;
 import org.springframework.stereotype.Component;
 
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
-/**
- * Writes one composed row into the destination (Project_Requirement.md §10, §15).
- *
- * <p>One row at a time rather than a JDBC batch, and that is a deliberate trade. A batched insert
- * is faster and tells you almost nothing when it fails: the driver reports that something in the
- * batch was rejected, and recovering which row means replaying them individually anyway. Since
- * §16 requires every failed record to be stored with its own error, the replay would be the common
- * case rather than the exception. Rows are written inside one transaction per batch, so the cost
- * that actually matters - the commit - is still paid once per batch and not once per row.</p>
- *
- * <p>The key the destination assigned comes back with {@code RETURNING}, which is what feeds the
- * identity map. Without it a generated key would have to be re-read with a second query per row,
- * and there would be no reliable way to know which row it belonged to.</p>
- */
+import static com.migrator.app.core.utils.common.StringUtils.splitCsvStripped;
+
 @Component
 @RequiredArgsConstructor
 public class DestinationWriter {
 
-    /**
-     * Type names that may be written straight into a {@code cast(? as ...)}.
-     *
-     * <p>An allow-list by shape rather than by enumeration: {@code information_schema} reports types
-     * as plain SQL names ({@code uuid}, {@code numeric}, {@code timestamp without time zone}), and
-     * anything matching that shape is safe to interpolate. It excludes {@code USER-DEFINED} and
-     * {@code ARRAY} - the two names that are descriptions rather than types - and, being an
-     * allow-list, excludes anything unexpected by default.</p>
-     */
     private static final Pattern CASTABLE = Pattern.compile("[a-z][a-z ]{0,40}");
 
     /** Text columns take a String as it is; casting one to itself would be noise. */
@@ -68,22 +55,20 @@ public class DestinationWriter {
         }
     }
 
-    /**
-     * A writer bound to one table pairing, so the statement is built once rather than per row.
-     *
-     * <p>On a hundred thousand rows the difference between formatting a string per row and reusing
-     * a prepared one is not academic; it is most of the write time.</p>
-     */
-    public void assertExecutionWritable(com.migrator.app.entity.migration.MigrationRun run, DbConnection destination) {
+    public void assertExecutionWritable(MigrationRun run, DbConnection destination) {
         if (run.getRolledBackAt() != null || new DestinationLedger(dataSourceService.jdbcTemplate(destination)).rollbackStarted(run.getExecutionId()))
-            throw new com.migrator.app.core.exception.BadRequestException("Rollback has started; this run cannot resume or retry.");
+            throw new BadRequestException("Rollback has started; this run cannot resume or retry.");
     }
 
     public Session open(DbConnection destination, TableMappingRes table,
                         List<String> destinationColumns,
                         List<SchemaColumnRes> destinationSchema) {
-        return new Session(dataSourceService.jdbcTemplate(destination), schemaOf(destination),
-                table, destinationColumns, destinationSchema);
+        return new Session(
+                dataSourceService.jdbcTemplate(destination),
+                schemaOf(destination),
+                table,
+                destinationColumns,
+                destinationSchema);
     }
 
     /** One table pairing's write path. */
@@ -95,22 +80,22 @@ public class DestinationWriter {
         private String sourceKey;
         private final String schema;
         public Session execution(String id) {
-            this.executionId = java.util.Objects.requireNonNull(id);
+            this.executionId = Objects.requireNonNull(id);
             this.ledger = new DestinationLedger(jdbc);
             ledger.initialize();
             return this;
         }
-        private final Map<String, java.sql.PreparedStatement> statements = new java.util.LinkedHashMap<>();
-        public <T> T batch(java.util.function.Supplier<T> work) {
+        private final Map<String, PreparedStatement> statements = new LinkedHashMap<>();
+        public <T> T batch(Supplier<T> work) {
             try { return ledger.batch(work); }
             finally {
-                for (var statement : statements.values()) try { statement.close(); } catch (java.sql.SQLException ignored) { }
+                for (var statement : statements.values()) try { statement.close(); } catch (SQLException ignored) { }
                 statements.clear();
             }
         }
         private List<Object> returning(String sql, Object[] arguments) {
-            return jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<List<Object>>) connection -> {
-                java.sql.PreparedStatement statement = statements.get(sql);
+            return jdbc.execute((ConnectionCallback<List<Object>>) connection -> {
+                PreparedStatement statement = statements.get(sql);
                 if (statement == null || statement.isClosed()) {
                     if (statements.size() >= 64) {
                         var first = statements.keySet().iterator().next();
@@ -120,8 +105,8 @@ public class DestinationWriter {
                     statements.put(sql, statement);
                 }
                 statement.clearParameters();
-                for (int i=0; i<arguments.length; i++) org.springframework.jdbc.core.StatementCreatorUtils.setParameterValue(
-                    statement, i+1, org.springframework.jdbc.core.SqlTypeValue.TYPE_UNKNOWN, arguments[i]);
+                for (int i=0; i<arguments.length; i++) StatementCreatorUtils.setParameterValue(
+                    statement, i+1, SqlTypeValue.TYPE_UNKNOWN, arguments[i]);
                 List<Object> keys = new ArrayList<>();
                 try (var result = statement.executeQuery()) { while (result.next()) keys.add(result.getObject(1)); }
                 return keys;
@@ -162,7 +147,7 @@ public class DestinationWriter {
 
             // What UPSERT keys its ON CONFLICT on: the profile's key columns when it names them,
             // otherwise the destination's primary key.
-            List<String> keys = splitCsv(table.getKeyColumns());
+            List<String> keys = splitCsvStripped(table.getKeyColumns());
             this.conflictColumns = keys.isEmpty()
                     ? primaryKeys.stream().map(SchemaColumnRes::getColumnName).toList()
                     : keys;
@@ -187,7 +172,7 @@ public class DestinationWriter {
                     case UPSERT -> upsert(values);
                 };
             } catch (DuplicateKeyException e) {
-                // §10 - colliding with a row already in the destination is a configured decision,
+
                 // not necessarily a failure.
                 if (table.getDuplicateAction() == DuplicateAction.SKIP) {
                     return Written.skip();
@@ -251,7 +236,7 @@ public class DestinationWriter {
             }
             List<Object> returned = returning(sql, arguments.toArray());
             if (returned.isEmpty()) {
-                // §10 - UPDATE does not insert. A source row with no match in the destination is
+
                 // not an error; it is the mode doing what it says.
                 return Written.skip();
             }
@@ -296,12 +281,6 @@ public class DestinationWriter {
             return new Written(true, false, String.valueOf(returned.get(0)), keyColumnType);
         }
 
-        /**
-         * §4 - the second pass, filling columns that were left null so a cycle could be written.
-         *
-         * <p>Keyed on the destination key recorded in the identity map rather than on the source
-         * row, because by now the source row's key may bear no relation to the destination's.</p>
-         */
         public void fillDeferred(String destinationKey, Map<String, Object> deferredValues) {
             if (keyColumn == null) {
                 throw new RowValueException(MigrationErrorCategory.SCHEMA,
@@ -329,11 +308,6 @@ public class DestinationWriter {
             }
         }
 
-        /**
-         * §10 "Sequence handling" - a serial column's sequence does not advance when a value is
-         * supplied explicitly, so after an insert-with-ids the next ordinary insert collides with a
-         * migrated row. This resynchronises it once the table is done.
-         */
         public void resetSequence() {
             if (keyColumn == null || !table.isResetSequence() || table.getWriteMode() != WriteMode.INSERT_WITH_IDS) {
                 return;
@@ -359,15 +333,6 @@ public class DestinationWriter {
             return keyColumnType;
         }
 
-        // --- helpers -----------------------------------------------------------------------------
-
-        /**
-         * The columns actually being written.
-         *
-         * <p>A column the mapping produced no entry for is left out of the statement entirely rather
-         * than set to null, so the destination's own default applies. Writing an explicit null
-         * would override a default, which is the opposite of what leaving a column unmapped means.</p>
-         */
         private List<String> presentColumns(Map<String, Object> values) {
             return columns.stream().filter(values::containsKey).toList();
         }
@@ -376,23 +341,6 @@ public class DestinationWriter {
             return affected > 0 ? new Written(true, false, null, null) : Written.skip();
         }
 
-        /**
-         * {@code ?} or {@code cast(? as uuid)} - the placeholder for one bound value.
-         *
-         * <p>This exists because of the identity map. Destination keys are stored there as
-         * <b>text</b> with their declared type beside them, which is the whole reason a {@code uuid}
-         * destination can be fed from a {@code bigint} source: types stop mattering in the map. They
-         * start mattering again here, at the point of writing, where PostgreSQL refuses a
-         * {@code character varying} parameter for a {@code uuid} column - strictly, and rightly.</p>
-         *
-         * <p>So a String bound to a column that is not a string column is cast explicitly. That also
-         * covers the ordinary text-source cases - a date or a number arriving as text from a legacy
-         * system - which would otherwise fail the same way.</p>
-         *
-         * <p>Nothing is cast when the value is already typed, when the column is a text type, or
-         * when the declared type is one SQL cannot name directly: {@code USER-DEFINED} is what
-         * {@code information_schema} calls an enum or a domain, and it is not a castable type name.</p>
-         */
         private String placeholder(String column, Object value) {
             if (!(value instanceof String)) {
                 return "?";
@@ -417,25 +365,8 @@ public class DestinationWriter {
                     + "." + quote(table);
         }
 
-        private static List<String> splitCsv(String value) {
-            if (value == null) {
-                return List.of();
-            }
-            return Arrays.stream(value.split(","))
-                    .map(String::strip)
-                    .filter(part -> !part.isEmpty())
-                    .toList();
-        }
     }
 
-    /**
-     * The category behind a PostgreSQL error, from its SQLSTATE.
-     *
-     * <p>The class of the code, not the message: messages are localised and change between
-     * versions, while {@code 23} has meant "integrity constraint violation" for as long as there has
-     * been a standard. This is what lets a failed-record screen group four thousand failures into
-     * "constraint" and "type" rather than four thousand sentences.</p>
-     */
     private static MigrationErrorCategory categoryOf(DataAccessException error) {
         String state = sqlState(error);
         if (state == null) {
@@ -461,13 +392,6 @@ public class DestinationWriter {
         return null;
     }
 
-    /**
-     * The database's own sentence, without the framework's wrapper.
-     *
-     * <p>PostgreSQL's message is the useful part - "value too long for type character varying(20)"
-     * names the problem exactly - while Spring's wrapper prefixes it with the whole statement, which
-     * on a forty-column insert buries it.</p>
-     */
     private static String rootMessage(Throwable error) {
         Throwable cause = error;
         while (cause.getCause() != null) {

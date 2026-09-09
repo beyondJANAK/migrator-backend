@@ -48,7 +48,6 @@ public interface ProjectMemberRepository extends GenericRepo<ProjectMember, Long
     """, nativeQuery = true)
     boolean coversWholeProject(Long userId, Long projectId);
 
-    /** Replaces one member's assignment; bulk delete flushes before the re-inserts (§25). */
     @Modifying
     @Query(value = "delete from project_members where user_id = ?1 and project_id = ?2", nativeQuery = true)
     void deleteByUserAndProject(Long userId, Long projectId);

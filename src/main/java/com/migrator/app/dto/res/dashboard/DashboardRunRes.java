@@ -8,17 +8,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/**
- * A recent migration, for the dashboard's activity list (Project_Requirement.md §19).
- *
- * <p>Narrower than the history row on purpose. History is where a run is looked <em>up</em>, with
- * every connection name and snapshot it carries; this is where one is noticed. The fields here are
- * the ones that decide whether to click: what ran, where, how it ended, and whether it touched
- * production.</p>
- *
- * <p>Anything still running sorts first regardless of when it started - the only rows on this list
- * that can still be acted on.</p>
- */
 @Getter
 @Setter
 @Builder

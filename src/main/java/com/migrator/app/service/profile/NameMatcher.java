@@ -5,17 +5,6 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * Name-similarity scoring behind auto table and column mapping (Project_Requirement.md §8, §9, and
- * §25's "auto column mapping by similarity").
- *
- * <p>Everything here is a <b>guess</b>, and it is confined to this class so it stays one. Callers
- * get a 0-100 score and decide what to do with it; nothing in this file writes a mapping. The
- * scoring is deliberately unclever - normalise, compare, measure edit distance - because a matcher
- * that is right 95% of the time and confidently wrong the rest is worse than one whose mistakes are
- * obvious. Two databases that were meant to line up have names that differ by case, separators and
- * pluralisation, and that is what this covers.</p>
- */
 @Component
 public class NameMatcher {
 

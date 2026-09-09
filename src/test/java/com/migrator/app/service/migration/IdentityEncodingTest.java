@@ -1,7 +1,11 @@
 package com.migrator.app.service.migration;
+
 import org.junit.jupiter.api.Test;
+
 import java.util.*;
+
 import static org.junit.jupiter.api.Assertions.*;
+
 class IdentityEncodingTest {
     @Test void encodingPreservesNullEmptyEscapesAndTupleBoundaries() {
         var service=new IdentityMapService(null);

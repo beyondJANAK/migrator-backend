@@ -1,16 +1,5 @@
 package com.migrator.app.enums.migration;
 
-/**
- * The preflight check list (platform review §20), as a closed set.
- *
- * <p>Preflight is not the dry run's first phase - it is its own step that runs before <b>every</b>
- * execution, real ones included. What it catches is a destination column renamed after the profile
- * was written, which is not a data problem and must not need a full pass over the source to
- * surface.</p>
- *
- * <p>An enum rather than free text so the screen can group, filter and explain findings without
- * parsing sentences, and so a check cannot quietly change identity when its wording improves.</p>
- */
 public enum PreflightCheck {
 
     CONNECTION_MISSING("Connection deleted", MigrationErrorCategory.CONNECTION),

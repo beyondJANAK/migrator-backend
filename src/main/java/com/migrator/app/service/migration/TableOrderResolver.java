@@ -4,31 +4,15 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * What order tables have to be written in, from the destination's foreign keys
- * (docs/RELATIONSHIPS.md §4, Project_Requirement.md §25).
- *
- * <p>A parent has to exist before the rows that reference it, and the destination schema already
- * says which is which - so the order is derived rather than kept by hand, which is what stops it
- * going stale the moment a constraint is added. The profile's own execution order survives as the
- * tie-break between tables that do not depend on each other, so a deliberate ordering is not
- * discarded, only corrected.</p>
- *
- * <p><b>A cycle is refused, never guessed at.</b> Two tables referencing each other, or a table
- * referencing itself, have no correct order, and picking one does not fail loudly - it writes
- * wrong data or fails on the first row and leaves the rest unexplained. So the answer is the cycle
- * itself, named, with the advice that one of the columns in it has to be deferred to a second pass.
- * Deferred columns are the reason a cycle is escapable at all, and they are removed from the graph
- * before it is walked - which is exactly how deferring one column turns an impossible order into an
- * ordinary one.</p>
- */
 @Component
 public class TableOrderResolver {
 
@@ -104,34 +88,12 @@ public class TableOrderResolver {
         return new Ordering(List.of(), findCycles(remaining));
     }
 
-    /**
-     * Every cycle in what is left, as strongly connected components.
-     *
-     * <p>Tarjan's algorithm rather than a depth-first walk collecting back-edges. The walk is the
-     * obvious approach and it is wrong in a way that matters here: whether a given loop is found
-     * depends on which node the search happened to start from, so a report could name one cycle on
-     * one run and a different one on the next. A strongly connected component of more than one
-     * table <em>is</em> a set of tables that all reach each other, which is the definition of the
-     * problem being reported; a component of one is a cycle only if the table references itself.</p>
-     *
-     * <p>Tables merely downstream of a cycle fall out for free - they form components of one with
-     * no self-reference - which is what keeps the report to the findings that need fixing rather
-     * than everything blocked by them.</p>
-     */
     private List<List<String>> findCycles(Map<String, Set<String>> graph) {
         Tarjan tarjan = new Tarjan(graph);
         graph.keySet().forEach(tarjan::visit);
         return tarjan.cycles;
     }
 
-    /**
-     * Tarjan's strongly-connected-components search, written iteratively.
-     *
-     * <p>Iterative rather than the far shorter recursive form because the depth is the length of a
-     * foreign-key chain in a schema this platform did not design. A deep one would overflow the
-     * stack, and doing so inside a preflight check - the step whose entire job is to report
-     * problems calmly - would be a poor way to learn about it.</p>
-     */
     private static final class Tarjan {
 
         private final Map<String, Set<String>> graph;
@@ -207,18 +169,18 @@ public class TableOrderResolver {
             if (component.size() > 1 || selfReferencing) {
                 // Reversed so the component reads in the order it was walked rather than the order
                 // it was popped, which is the order someone would trace it by hand.
-                java.util.Collections.reverse(component);
+                Collections.reverse(component);
                 cycles.add(List.copyOf(component));
             }
         }
 
         private static final class Frame {
             private final String table;
-            private final java.util.Iterator<String> parents;
+            private final Iterator<String> parents;
             /** The child currently being descended into, so its low link can be folded back in. */
             private String pending;
 
-            private Frame(String table, java.util.Iterator<String> parents) {
+            private Frame(String table, Iterator<String> parents) {
                 this.table = table;
                 this.parents = parents;
             }

@@ -1,5 +1,9 @@
 package com.migrator.app.core.utils.common;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
 public class StringUtils {
 
     public static String toUpperUnderscore(String input) {
@@ -55,5 +59,32 @@ public class StringUtils {
             }
         }
         return result.toString();
+    }
+    public static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    public static String blankToNull(String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    public static List<String> splitCsv(String value) {
+        return value == null ? List.of() : Arrays.stream(value.split(","))
+                .map(String::trim).filter(part -> !part.isEmpty()).toList();
+    }
+
+    public static List<String> splitCsvStripped(String value) {
+        return value == null ? List.of() : Arrays.stream(value.split(","))
+                .map(String::strip).filter(part -> !part.isEmpty()).toList();
+    }
+
+    public static String normaliseCsv(String value) {
+        List<String> parts = splitCsv(value);
+        return parts.isEmpty() ? null : String.join(", ", parts);
+    }
+    public static String extensionOf(String fileName) {
+        if (fileName == null) return "";
+        int dot = fileName.lastIndexOf('.');
+        return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 }

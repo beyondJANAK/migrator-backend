@@ -7,7 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** One saved transformation step (§12), in pipeline order. */
 @Getter
 @Setter
 @Builder

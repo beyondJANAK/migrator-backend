@@ -1,17 +1,12 @@
 package com.migrator.app.dto.res.connection;
 
 import com.migrator.app.enums.connection.ConnectionAccessMode;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One connection row. Deliberately has no password field of any kind - not even a masked one -
- * so a stored credential can never leave the server through this path (§4, §22).
- */
 @Getter
 @Setter
 @Builder

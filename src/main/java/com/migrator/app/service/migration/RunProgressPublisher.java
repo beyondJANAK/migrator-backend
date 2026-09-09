@@ -10,19 +10,6 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Live progress over STOMP (the project plan's callout #7).
- *
- * <p>Pushed rather than polled, which was the user's call and is the right one: a progress bar that
- * polls is either stale or is a request per second per viewer, and a run that finishes between two
- * polls looks stuck until the next one.</p>
- *
- * <p><b>Throttled.</b> A batch of a thousand rows can complete in milliseconds, and publishing every
- * one would flood the broker with frames nobody can read - the browser cannot paint faster than the
- * eye anyway. So updates go out at most a few times a second, with one exception: a change of
- * status is always sent immediately. "Finished", "paused" and "failed" are the frames that must
- * never be the one that got dropped.</p>
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -67,16 +54,7 @@ public class RunProgressPublisher {
     private void send(MigrationRun run, String currentTable) {
         try {
             messagingTemplate.convertAndSend("/topic/migrations/" + run.getId(),
-                    RunProgressRes.builder()
-                            .runId(run.getId())
-                            .status(run.getStatus())
-                            .currentTable(currentTable)
-                            .totalRows(run.getTotalRows())
-                            .processedRows(run.getProcessedRows())
-                            .successRows(run.getSuccessRows())
-                            .failedRows(run.getFailedRows())
-                            .skippedRows(run.getSkippedRows())
-                            .build());
+                    new RunProgressRes(run.getId(), run.getStatus(), currentTable, run.getTotalRows(), run.getProcessedRows(), run.getSuccessRows(), run.getFailedRows(), run.getSkippedRows()));
         } catch (RuntimeException e) {
             // A broker that is not listening must never stop a migration. The run's own rows are
             // the record; this is a convenience on top of them.

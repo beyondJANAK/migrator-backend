@@ -12,11 +12,6 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Soft-delete-aware base repository. Every repository extending this gets active-only
- * reads, soft delete (is_active = false), and explicit escape hatches for inactive rows -
- * ported from the reference shared-library's GenericRepo (see BACKEND_PROJECT_PATTERN.md §11.2).
- */
 @NoRepositoryBean
 public interface GenericRepo<T extends BaseEntity, ID extends Serializable> extends JpaSpecificationExecutor<T>, JpaRepository<T, ID> {
 

@@ -1,5 +1,6 @@
 package com.migrator.app.dto.req.connection;
 
+import com.migrator.app.core.annotation.ValidEnum;
 import com.migrator.app.enums.connection.ConnectionAccessMode;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -59,5 +60,6 @@ public class ConnectionReq {
     private String password;
 
     private boolean sslEnabled;
-    private ConnectionAccessMode accessMode;
+    @ValidEnum(enumClass = ConnectionAccessMode.class, nullable = true)
+    private String accessMode;
 }

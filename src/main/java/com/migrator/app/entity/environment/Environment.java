@@ -15,21 +15,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One environment inside a project (Project_Requirement.md §3). Names are deliberately not a fixed
- * enum - Development / QA / UAT / Staging / Production are examples, not the allowed set, so a
- * project can model whatever pipeline it actually has.
- *
- * <p>An environment is the unit connections belong to (§4) and the unit project access can be
- * narrowed to: a user may be given permissions across the whole project, or only inside one
- * environment - which is how "this person may run migrations in QA but only look at Production"
- * is expressed.</p>
- *
- * <p>{@link #enabled} is separate from the inherited {@code isActive} soft-delete flag on purpose.
- * Disabling is a reversible operational state ("nobody works here right now"), deleting removes
- * the environment from the project; collapsing the two would make a disabled environment
- * indistinguishable from a deleted one.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -63,12 +48,10 @@ public class Environment extends AuditActiveEntity {
     @Column(name = "description", length = 500)
     private String description;
 
-    /** Sort position in the project's environment list (§3, "Change display order"). */
     @Column(name = "display_order", nullable = false)
     @Builder.Default
     private int displayOrder = 0;
 
-    /** §3 "Enable / Disable Environment" - reversible, and not a delete. */
     @Column(name = "enabled", nullable = false)
     @Builder.Default
     private boolean enabled = true;

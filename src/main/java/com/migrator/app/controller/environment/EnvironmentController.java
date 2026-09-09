@@ -24,11 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Environment administration (Project_Requirement.md §3). Gated on the ENVIRONMENTS module, which
- * is PROJECT-scope: the guard resolves the caller's permissions <i>within the project in the
- * path</i>, so access to one project's environments says nothing about another's.
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Environment.ENVIRONMENTS_URL)

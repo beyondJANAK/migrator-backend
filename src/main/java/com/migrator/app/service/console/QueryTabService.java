@@ -7,10 +7,12 @@ import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.console.QueryTabReq;
 import com.migrator.app.dto.req.console.TabOrderReq;
 import com.migrator.app.dto.res.console.QueryTabRes;
 import com.migrator.app.entity.console.QueryTab;
+import com.migrator.app.mapper.console.QueryTabMapper;
 import com.migrator.app.repo.console.QueryTabRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import jakarta.transaction.Transactional;
@@ -19,19 +21,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * The console's saved tabs - the reason a half-written query is still there tomorrow.
- *
- * <p>Tabs are per user and private. That is enforced here rather than by the endpoint guard,
- * because the guard only knows the caller may use the console in this project; it has no way to
- * know that tab 47 is somebody else's. So every read is scoped to the caller's own id, and every
- * write re-checks ownership before touching the row.</p>
- *
- * <p>A tab's {@code connectionId} is remembered but not validated: a tab is text, and it stays
- * valid work even if the connection it was written against is disabled, moved or deleted.
- * Execution is where a connection has to be real and reachable, and that is checked there, on
- * every run - so nothing here can widen what a user can reach.</p>
- */
 @Service
 @RequiredArgsConstructor
 public class QueryTabService {
@@ -39,6 +28,8 @@ public class QueryTabService {
     /** A tab bar stops being useful long before this; the cap is against runaway autosave, not use. */
     private static final int MAX_TABS_PER_PROJECT = 30;
 
+    private final NullAwareBeanUtils nullAwareBeanUtils;
+    private final QueryTabMapper queryTabMapper;
     private final QueryTabRepository queryTabRepository;
     private final ProjectRepository projectRepository;
     private final AuthenticatedUser authenticatedUser;
@@ -48,9 +39,7 @@ public class QueryTabService {
     public List<QueryTabRes> listTabs(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
-        return queryTabRepository.findByUserAndProject(authenticatedUser.getId(), projectId).stream()
-                .map(this::toRes)
-                .toList();
+        return queryTabMapper.listTabs(authenticatedUser.getId(), projectId);
     }
 
     /**
@@ -69,20 +58,14 @@ public class QueryTabService {
                         "You already have %d tabs open in this project. Close one first."
                                 .formatted(MAX_TABS_PER_PROJECT));
             }
-            tab = QueryTab.builder()
-                    .userId(userId)
-                    .projectId(projectId)
-                    .build();
+            tab = new QueryTab();
+            tab.setUserId(userId);
+            tab.setProjectId(projectId);
         } else {
             tab = loadOwn(projectId, req.getId());
         }
 
-        tab.setTitle(req.getTitle());
-        tab.setContent(req.getContent());
-        tab.setConnectionId(req.getConnectionId());
-        if (req.getDisplayOrder() != null) {
-            tab.setDisplayOrder(req.getDisplayOrder());
-        }
+        nullAwareBeanUtils.copyProperties(req, tab);
         return queryTabRepository.save(tab).getId();
     }
 
@@ -115,20 +98,10 @@ public class QueryTabService {
      * same way a missing one does - that it exists elsewhere is not the caller's business.
      */
     private QueryTab loadOwn(Long projectId, Long id) {
-        QueryTab tab = EntityLookupUtil.findByIdOrThrow(queryTabRepository, id, "Tab");
-        if (!tab.getProjectId().equals(projectId) || !tab.getUserId().equals(authenticatedUser.getId())) {
-            throw new ResourceNotFoundException("Tab not found.");
-        }
-        return tab;
+        return queryTabRepository.findById(id)
+                .filter(tab -> tab.getProjectId().equals(projectId))
+                .filter(tab -> tab.getUserId().equals(authenticatedUser.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Tab not found."));
     }
 
-    private QueryTabRes toRes(QueryTab tab) {
-        return QueryTabRes.builder()
-                .id(tab.getId())
-                .connectionId(tab.getConnectionId())
-                .title(tab.getTitle())
-                .content(tab.getContent())
-                .displayOrder(tab.getDisplayOrder())
-                .build();
-    }
 }

@@ -12,6 +12,7 @@ import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.connection.ConnectionFilterReq;
 import com.migrator.app.dto.req.connection.ConnectionReq;
@@ -27,7 +28,6 @@ import com.migrator.app.mapper.connection.ConnectionMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -35,18 +35,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * Database connection administration (Project_Requirement.md §4).
- *
- * <p>Two things every method here has to get right. First, a connection belongs to an environment,
- * and the endpoint guard only sees the <b>project</b> in the path - so every method additionally
- * checks that the caller's membership reaches the environment involved. Without that, a member
- * assigned to QA could read or edit Production's credentials by naming its environment id.</p>
- *
- * <p>Second, the password is write-only. It is stored AES-GCM encrypted, decrypted only when a
- * connection is actually opened, and never placed in a response DTO - which is why an update with
- * a blank password keeps the stored one instead of overwriting it with empty.</p>
- */
 @Service
 @RequiredArgsConstructor
 public class ConnectionService {
@@ -58,8 +46,8 @@ public class ConnectionService {
     private final ProjectRepository projectRepository;
     private final CredentialEncryptionUtil credentialEncryptionUtil;
     private final DynamicDataSourceService dynamicDataSourceService;
-    private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
     /** Create or update (id null = create). Code and environment are create-only. */
@@ -90,20 +78,13 @@ public class ConnectionService {
             }
         }
 
-        connection.setName(req.getName());
-        connection.setDescription(req.getDescription());
-        connection.setHost(req.getHost());
-        connection.setPort(req.getPort());
-        connection.setDatabaseName(req.getDatabaseName());
-        connection.setSchemaName(req.getSchemaName());
-        connection.setUsername(req.getUsername());
-        connection.setSslEnabled(req.isSslEnabled());
+        nullAwareBeanUtils.copyProperties(req, connection, "code", "environmentId");
         // Absent means READ_ONLY on create and "leave it alone" on update - the same rule the
         // password below follows, and for the same reason. A client that does not send the field
         // must not change it by accident in either direction: silently opening a connection up
         // would be unsafe, and silently closing one would break a profile that already runs.
         if (req.getAccessMode() != null) {
-            connection.setAccessMode(req.getAccessMode());
+            connection.setAccessMode(ConnectionAccessMode.valueOf(req.getAccessMode()));
         } else if (req.getId() == null) {
             connection.setAccessMode(ConnectionAccessMode.READ_ONLY);
         }
@@ -137,7 +118,10 @@ public class ConnectionService {
     public ConnectionRes getConnectionById(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
-        return toRes(loadInProject(projectId, id));
+        return connectionMapper.getConnectionById(id)
+                .filter(result -> result.getProjectId().equals(projectId))
+                .filter(result -> projectAccess.canAccessEnvironment(projectId, result.getEnvironmentId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Connection not found."));
     }
 
     /** Enabled connections in one environment, for the profile pickers in later slices. */
@@ -148,7 +132,6 @@ public class ConnectionService {
         return connectionMapper.getConnectionOptions(environmentId);
     }
 
-    /** §4 "Enable / Disable Connection" - reversible, and not a delete. */
     @Transactional
     public Boolean toggleConnection(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -171,10 +154,6 @@ public class ConnectionService {
         return true;
     }
 
-    /**
-     * §4 "Test Connection". Works on details that have not been saved yet, so the form can be
-     * verified before it is submitted; an id with a blank password reuses the stored one.
-     */
     public ConnectionTestRes testConnection(Long projectId, ConnectionTestReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -276,29 +255,6 @@ public class ConnectionService {
         if (!projectAccess.canAccessEnvironment(projectId, environmentId)) {
             throw new AccessDeniedException("You are not assigned to this environment.");
         }
-    }
-
-    private ConnectionRes toRes(DbConnection connection) {
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, connection.getEnvironmentId());
-        return ConnectionRes.builder()
-                .id(connection.getId())
-                .projectId(connection.getProjectId())
-                .environmentId(connection.getEnvironmentId())
-                .environmentName(environment == null ? null : environment.getName())
-                .code(connection.getCode())
-                .name(connection.getName())
-                .description(connection.getDescription())
-                .host(connection.getHost())
-                .port(connection.getPort())
-                .databaseName(connection.getDatabaseName())
-                .schemaName(connection.getSchemaName())
-                .username(connection.getUsername())
-                .sslEnabled(connection.isSslEnabled())
-                .enabled(connection.isEnabled())
-                .accessMode(connection.getAccessMode())
-                .production(environment != null && environment.isProduction())
-                .build();
     }
 
     /**

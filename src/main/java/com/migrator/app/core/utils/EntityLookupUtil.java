@@ -11,18 +11,6 @@ import org.springframework.stereotype.Component;
 import java.util.Optional;
 import java.util.function.Supplier;
 
-/**
- * Centralized find-or-throw / find-or-new / soft-delete lookups. All methods are static and
- * generic over T extends AuditEntity, requiring a repository extending GenericRepo - which is
- * what makes every lookup soft-delete aware (BACKEND_PROJECT_PATTERN.md §6).
- *
- * <p>Ported from the reference shared-library with the R3 fix already applied: every lookup
- * is null-id-safe. In the original, {@code findByIdOrNull(repo, null)} and
- * {@code findByIdOrThrow(repo, null, ...)} called {@code repository.findById(null)} directly,
- * which throws a raw Spring {@code InvalidDataAccessApiUsageException} instead of behaving per
- * the method's contract. Here, a null id short-circuits to the documented behavior (404 / null)
- * without touching the repository.</p>
- */
 @Component
 public class EntityLookupUtil {
     private static CustomMessageSource messageSource;
@@ -53,7 +41,6 @@ public class EntityLookupUtil {
                 .orElseGet(supplier);
     }
 
-    /** Same as the 2-arg form but with an explicit entity-name label (preferred - see pattern doc §6.1). */
     public static <T extends AuditEntity> T findByIdOrNew(GenericRepo<T, Long> repository, Long id, Supplier<T> supplier, String entityName) {
         return Optional.ofNullable(id)
                 .map(value -> repository.findById(value)

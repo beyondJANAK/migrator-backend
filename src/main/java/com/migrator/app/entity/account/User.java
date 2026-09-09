@@ -15,14 +15,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * Project_Requirement.md §1 (User Management). Full CRUD/activate-deactivate/reset-password is a
- * later slice.
- *
- * <p>Deliberately carries no role column: roles are dynamic and per-project, held in
- * {@code user_roles} ({@link com.migrator.app.entity.rbac.UserRole}), so a user can be an
- * administrator on one project and read-only on another.</p>
- */
 @Getter
 @Setter
 @Builder

@@ -8,15 +8,6 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/**
- * One notification, as the bell and the list render it (Project_Requirement.md §21).
- *
- * <p>The words come from the stored row rather than being rebuilt from the run, so a notification
- * keeps saying what was true when it was written after the profile is renamed and the run archived.
- * {@code projectId} and {@code runId} are navigation only — the frontend turns them into a route,
- * because a URL stored in these rows would be this application keeping the other one's routing
- * table in data that outlives any reorganisation of it.</p>
- */
 @Getter
 @Setter
 @Builder

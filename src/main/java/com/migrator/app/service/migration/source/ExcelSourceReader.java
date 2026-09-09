@@ -16,29 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A sheet of an uploaded workbook, as rows with named columns (Project_Requirement.md §7).
- *
- * <p>The second implementation of {@link SourceReader}, and the reason the interface exists. Nothing
- * downstream of it knows a spreadsheet is involved: the rows it returns go through the same
- * {@code RowComposer}, the same validation, the same lookups and the same identity map as rows read
- * out of PostgreSQL, and land in the same failed-record queue when they are rejected.</p>
- *
- * <h3>The key column is the row number</h3>
- * <p>A sheet has no primary key, so the resumable walk keys on position instead - and that is
- * <em>more</em> reliable here than a primary key is on a database, not less. A stored workbook is
- * immutable: it cannot gain rows between two batches, so row 4,102 is the same row on a resume next
- * week as it was before the pause. The keyset machinery on the database side exists precisely to
- * survive concurrent writes that a file cannot have.</p>
- *
- * <h3>What a sheet cannot do, said plainly</h3>
- * <p>There are no types, no null/not-null, no primary keys and no foreign keys in a spreadsheet.
- * {@link #describe} says so through the shape it returns rather than by inventing them: every column
- * is {@code text} and nullable. Guessing types from the first few rows is the obvious alternative
- * and it is a trap - the column that looks like an integer for four hundred rows and then holds
- * "N/A" is the one that breaks a migration at three in the morning. The destination's own types are
- * what the values are cast to, and that check is real; a guess here would only hide it.</p>
- */
 @Component
 @RequiredArgsConstructor
 public class ExcelSourceReader implements SourceReader {
@@ -61,24 +38,15 @@ public class ExcelSourceReader implements SourceReader {
                 .toList();
     }
 
-    /**
-     * A sheet's columns, from the header row recorded at upload.
-     *
-     * <p>Read from {@code excel_sheets} rather than by opening the file, so building a mapping never
-     * touches object storage. The columns were extracted once, when the workbook was uploaded and
-     * parsed; asking again would download megabytes to answer a question already answered.</p>
-     */
     @Override
     public List<SchemaColumnRes> describe(SourceHandle source, String dataset) {
-        ExcelSheet sheet = sheetRepository
+        List<String> names = sheetRepository
                 .findBySourceAndName(source.requireExcel().getId(), dataset)
-                .orElse(null);
-        if (sheet == null) {
-            return List.of();
-        }
+                .map(ExcelSheets::columnsOf)
+                .orElseGet(List::of);
         List<SchemaColumnRes> columns = new ArrayList<>();
         int ordinal = 1;
-        for (String name : ExcelSheets.columnsOf(sheet)) {
+        for (String name : names) {
             columns.add(SchemaColumnRes.builder()
                     .columnName(name)
                     .dataType(CELL_TYPE)
@@ -91,13 +59,6 @@ public class ExcelSourceReader implements SourceReader {
         return columns;
     }
 
-    /**
-     * Always {@link ExcelSheets#ROW_KEY}, the synthetic row number.
-     *
-     * <p>Never null, unlike the database reader's answer. Every sheet is resumable, because position
-     * in an immutable file is always a valid key - there is no equivalent here of a table with no
-     * single-column primary key.</p>
-     */
     @Override
     public String keyColumnFor(SourceHandle source, TableMappingRes table,
                                List<SchemaColumnRes> schema) {
@@ -153,13 +114,6 @@ public class ExcelSourceReader implements SourceReader {
                 .orElse(0L);
     }
 
-    /**
-     * A checkpoint back to a row index.
-     *
-     * <p>Tolerant of nonsense: a checkpoint written by an older version, or edited by hand, restarts
-     * the sheet rather than failing the run. Re-reading rows is safe - the identity map skips
-     * anything already written - while a crash here would strand a run that could have finished.</p>
-     */
     private int parseKey(String afterKey) {
         try {
             return Math.max(0, Integer.parseInt(afterKey.strip()));

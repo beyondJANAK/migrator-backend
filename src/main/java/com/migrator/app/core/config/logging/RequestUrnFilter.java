@@ -14,18 +14,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
-/**
- * Reads the URN header once per request and puts it where everything else can find it.
- *
- * <p>Ordered first so that anything logged during authentication is already correlated, and run as
- * a filter rather than as part of {@code AuthInterceptor} so that the whitelisted endpoints - which
- * the interceptor deliberately skips - are correlated too. Whether the header is <em>required</em>
- * is a separate question, and stays with the interceptor that enforces the rest of the request
- * contract.</p>
- *
- * <p>The value is cleared in a {@code finally}: servlet threads are pooled, and a stale trace id
- * leaking into the next request's log lines is worse than having none.</p>
- */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestUrnFilter extends OncePerRequestFilter {

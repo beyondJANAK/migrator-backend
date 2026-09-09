@@ -7,8 +7,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.migration.MigrationRun;
+import com.migrator.app.repo.environment.EnvironmentRepository;
+import com.migrator.app.repo.excel.ExcelSheetRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
 import java.util.*;
 
 /** Versioned execution contract. Drift is rejected instead of silently mixing two plans. */
@@ -16,8 +19,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ExecutionPlanService {
     private final ObjectMapper json;
-    private final com.migrator.app.repo.environment.EnvironmentRepository environments;
-    private final com.migrator.app.repo.excel.ExcelSheetRepository sheets;
+    private final EnvironmentRepository environments;
+    private final ExcelSheetRepository sheets;
     public String capture(PreflightService.Resolved resolved) {
         if (!resolved.canProceed()) throw new BadRequestException("Fix the preflight blockers before starting.");
         try {
@@ -48,7 +51,7 @@ public class ExecutionPlanService {
                 tables.add(table);
             }
             return json.writeValueAsString(plan);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException("Cannot record the execution plan", e);
         }
     }
@@ -59,7 +62,7 @@ public class ExecutionPlanService {
             if (!saved.equals(json.readTree(capture(resolved)))) {
                 throw new BadRequestException("This run's configuration or connection changed. Restore the original configuration or start a new run.");
             }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(e); }
+        } catch (JsonProcessingException e) { throw new IllegalStateException(e); }
     }
 
     public JsonNode read(MigrationRun run) {

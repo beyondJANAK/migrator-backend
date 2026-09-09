@@ -8,7 +8,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** One saved validation rule (§13). */
 @Getter
 @Setter
 @Builder

@@ -1,5 +1,7 @@
 package com.migrator.app.service.access;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migrator.app.core.exception.AccessDeniedException;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.entity.connection.DbConnection;
@@ -8,15 +10,19 @@ import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.repo.profile.MigrationProfileRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 
 /** One resource policy shared by run APIs and realtime subscriptions. */
 @Service
 @RequiredArgsConstructor
 public class RunAccess {
-    private final jakarta.persistence.EntityManager entityManager;
-    private final com.fasterxml.jackson.databind.ObjectMapper json;
+    private final EntityManager entityManager;
+    private final ObjectMapper json;
     private final ProjectAccess projects;
     private final DbConnectionRepository connections;
     private final EnvironmentRepository environments;
@@ -24,8 +30,9 @@ public class RunAccess {
     private final MigrationProfileRepository profiles;
 
     public MigrationRun require(Long projectId, Long runId) {
-        MigrationRun run = runs.findById(runId).orElseThrow(() -> new AccessDeniedException("Run unavailable."));
-        if (!run.getProjectId().equals(projectId)) throw new AccessDeniedException("Run unavailable.");
+        MigrationRun run = runs.findById(runId)
+                .filter(candidate -> candidate.getProjectId().equals(projectId))
+                .orElseThrow(() -> new AccessDeniedException("Run unavailable."));
         assertReadable(projects.userId(), run);
         return run;
     }
@@ -35,11 +42,11 @@ public class RunAccess {
         if (run.getMappingSnapshot() != null) {
             try {
                 var plan=json.readTree(run.getMappingSnapshot());
-                for (String side:java.util.List.of("source","destination")) {
+                for (String side:List.of("source","destination")) {
                     var environment=plan.path(side).path("environmentId");
                     if (environment.isNumber() && !projects.canAccessEnvironment(userId,run.getProjectId(),environment.asLong())) deny();
                 }
-            } catch (com.fasterxml.jackson.core.JsonProcessingException e) { deny(); }
+            } catch (JsonProcessingException e) { deny(); }
         }
         checkConnection(userId, run, run.getSourceConnectionId());
         checkConnection(userId, run, run.getDestinationConnectionId());
@@ -47,15 +54,17 @@ public class RunAccess {
 
     private void checkConnection(Long userId, MigrationRun run, Long connectionId) {
         if (connectionId == null) return;
-        DbConnection connection = connections.findById(connectionId).orElse(null);
-        if (connection == null || !connection.getProjectId().equals(run.getProjectId())
-                || !projects.canAccessEnvironment(userId, run.getProjectId(), connection.getEnvironmentId())) deny();
+        connections.findById(connectionId)
+                .filter(connection -> connection.getProjectId().equals(run.getProjectId()))
+                .filter(connection -> projects.canAccessEnvironment(
+                        userId, run.getProjectId(), connection.getEnvironmentId()))
+                .orElseThrow(() -> new AccessDeniedException("You do not have access to this run's environments."));
     }
 
     /** Must be called within a transaction; all run mutations acquire this same profile lock. */
     public void lock(MigrationRun run) {
         lockProfile(run.getProfileId());
-        entityManager.refresh(run, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(run, LockModeType.PESSIMISTIC_WRITE);
     }
     public void lockProfile(Long profileId) {
         profiles.lockById(profileId).orElseThrow(() -> new BadRequestException("Profile unavailable."));

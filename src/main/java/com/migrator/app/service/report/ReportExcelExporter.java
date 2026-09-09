@@ -6,34 +6,17 @@ import com.migrator.app.dto.res.report.MigrationSummaryRes;
 import com.migrator.app.dto.res.report.PerformanceReportRes;
 import com.migrator.app.dto.res.report.ReconciliationRes;
 import com.migrator.app.dto.res.report.ReportMetaRes;
-import com.migrator.app.dto.res.settings.SystemBrandRes;
 import com.migrator.app.dto.res.report.RetryReportRes;
 import com.migrator.app.dto.res.report.SummaryTableRes;
+import com.migrator.app.dto.res.settings.SystemBrandRes;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Reports as spreadsheets (Project_Requirement.md §18).
- *
- * <p>Excel is generated here and PDF is not, and the asymmetry is deliberate. A PDF is a
- * <em>rendering</em> - layout, pagination, typography - and the screen already renders this report;
- * producing a second rendering on the server means keeping two of them in step by hand, and they
- * drift the first time either is edited. The browser prints the report it is already showing, so
- * there is one layout and it is the one people have looked at.</p>
- *
- * <p>A spreadsheet is not a rendering. It is the data in a grid, and the reason to build it here is
- * that the server already has {@link ExcelUtil} - the same writer the failed-record export uses -
- * and doing it in the browser would mean adding a spreadsheet library to the bundle to produce a
- * worse version of a file this can already write.</p>
- *
- * <p>Every report gets a "Report" sheet carrying its provenance. A spreadsheet leaves this system
- * and gets mailed around; one that cannot say which run it describes is worth nothing three months
- * later.</p>
- */
 @Component
 public class ReportExcelExporter {
 
@@ -211,21 +194,6 @@ public class ReportExcelExporter {
         return ExcelUtil.write(sheets);
     }
 
-    // --- shared sheets ---------------------------------------------------------------------------
-
-    /**
-     * The company letterhead, as the lines that go above a sheet's grid.
-     *
-     * <p>Text only, and that is the right answer for a spreadsheet rather than a limitation. A
-     * sheet is a working document — somebody sorts it, filters it, pastes from it — and an image
-     * floating over the grid would be in the way through all of that. The organisation's details as
-     * the first few rows survive sorting and still say whose report it is when a sheet is mailed on.
-     * The PDF, which is a document rather than a workspace, gets the logo.</p>
-     *
-     * <p>Empty when no company profile is configured, and the sheet simply starts at its header
-     * row. A report that refused to export because nobody had filled in an address would be holding
-     * real work hostage to a cosmetic setting.</p>
-     */
     private List<String> letterhead(ReportMetaRes meta) {
         SystemBrandRes system = meta.getSystem();
         if (system == null || !notBlank(system.getName())) {
@@ -265,7 +233,6 @@ public class ReportExcelExporter {
     private String nullToDash(String value) {
         return value == null || value.isBlank() ? "—" : value;
     }
-
 
     /** Provenance. A spreadsheet gets mailed around; one that cannot say what it describes is junk. */
     private ExcelUtil.SheetData metaSheet(ReportMetaRes meta) {
@@ -325,7 +292,7 @@ public class ReportExcelExporter {
         return new ExcelUtil.SheetData(name, headers, rows, letterhead);
     }
 
-    private String text(java.time.LocalDateTime value) {
+    private String text(LocalDateTime value) {
         return value == null ? null : value.toString();
     }
 }

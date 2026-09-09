@@ -1,15 +1,19 @@
 package com.migrator.app.core.utils;
 
 import com.migrator.app.core.exception.BadRequestException;
+import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
+import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.IndexedColors;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.WorkbookUtil;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 
@@ -24,19 +28,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipInputStream;
 
-/**
- * Reading and writing spreadsheets, shared by every feature that exports or imports one.
- *
- * <p>Written for the round trip rather than for either half alone: the file this produces is the
- * file it accepts back, so an export can be edited and re-uploaded without anybody being told what
- * shape to keep. That is the whole of §16's "export failed records, correct them, import them
- * again", and it only works if one class owns both ends.</p>
- *
- * <p>Writing uses {@link SXSSFWorkbook}, which keeps a sliding window of rows in memory and flushes
- * the rest to disk. An export is bounded, but the bound is tens of thousands of rows, and the
- * in-memory workbook holds every cell as an object - which is how an export of a large failed queue
- * becomes an out-of-memory error on a server doing several other things.</p>
- */
 public final class ExcelUtil {
 
     /** Rows held in memory before being flushed while writing. */
@@ -48,13 +39,6 @@ public final class ExcelUtil {
     private ExcelUtil() {
     }
 
-    /**
-     * One sheet's worth: its column headers and its rows, each row keyed by header.
-     *
-     * <p>Rows are maps rather than lists so a caller cannot silently misalign a value with the wrong
-     * column by building the two in different orders - the single commonest way an export goes
-     * wrong, and one that produces a plausible-looking file rather than an error.</p>
-     */
     public record SheetData(String name, List<String> headers, List<Map<String, Object>> rows,
                            List<String> letterhead) {
 
@@ -111,7 +95,7 @@ public final class ExcelUtil {
                 sheet.createFreezePane(0, headerRowIndex + 1);
                 // Autofilter on the header only, so the letterhead is not swept into the range.
                 if (!data.headers().isEmpty() && !data.rows().isEmpty()) {
-                    sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(
+                    sheet.setAutoFilter(new CellRangeAddress(
                             headerRowIndex, headerRowIndex + data.rows().size(),
                             0, data.headers().size() - 1));
                 }
@@ -131,30 +115,10 @@ public final class ExcelUtil {
         }
     }
 
-    /**
-     * Reads every sheet back, each row keyed by the header above it.
-     *
-     * <p>Values come back as strings. A spreadsheet has no types worth trusting - the same column
-     * arrives as a number in one row and text in the next depending on what somebody typed - and the
-     * caller knows what the column means, so it converts. What this does guarantee is that a number
-     * does not come back as {@code 1004.0} and a date does not come back as {@code 45821}, which is
-     * what naive cell reading produces and what would quietly corrupt an imported key.</p>
-     */
     public static List<SheetData> read(InputStream input) {
         return read(input, 0);
     }
 
-    /**
-     * The same, with the header on a row other than the first.
-     *
-     * <p>Configurable because real spreadsheets routinely carry a title row, a blank, and then the
-     * headers. Assuming row zero names every column after the report the file came from, which then
-     * fails at mapping time with an error pointing nowhere near the cause.</p>
-     *
-     * <p>{@code headerRow} is relative to the sheet's first non-empty row, not to the absolute row
-     * number, so it means the same thing on a sheet that starts at row 1 and one that starts at row
-     * 4 - which is what a person picking "row 3" in a preview is pointing at.</p>
-     */
     private static InputStream boundedWorkbook(InputStream input) throws IOException {
         byte[] bytes = input.readNBytes(25 * 1024 * 1024 + 1);
         if (bytes.length > 25 * 1024 * 1024) throw new BadRequestException("Workbook exceeds 25 MB.");
@@ -249,14 +213,6 @@ public final class ExcelUtil {
         };
     }
 
-    /**
-     * A numeric cell as the text somebody actually typed.
-     *
-     * <p>{@link BigDecimal#stripTrailingZeros()} is doing real work here: every number in a
-     * spreadsheet is a double, so an id of {@code 1004} reads back as {@code 1004.0} and no longer
-     * matches the row it came from. {@code toPlainString} then keeps a long id out of scientific
-     * notation, which is the same bug wearing a different hat.</p>
-     */
     private static String numeric(Cell cell) {
         if (DateUtil.isCellDateFormatted(cell)) {
             return cell.getLocalDateTimeCellValue().toString();
@@ -292,7 +248,7 @@ public final class ExcelUtil {
         CellStyle style = workbook.createCellStyle();
         Font font = workbook.createFont();
         font.setFontHeightInPoints((short) 10);
-        font.setColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_50_PERCENT.getIndex());
+        font.setColor(IndexedColors.GREY_50_PERCENT.getIndex());
         style.setFont(font);
         return style;
     }
@@ -304,20 +260,12 @@ public final class ExcelUtil {
         style.setFont(font);
         // A filled header row rather than bold text alone: on a wide sheet the eye loses the top
         // line while scrolling sideways, and a tint is what brings it back.
-        style.setFillForegroundColor(org.apache.poi.ss.usermodel.IndexedColors.GREY_25_PERCENT.getIndex());
-        style.setFillPattern(org.apache.poi.ss.usermodel.FillPatternType.SOLID_FOREGROUND);
-        style.setBorderBottom(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+        style.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+        style.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+        style.setBorderBottom(BorderStyle.THIN);
         return style;
     }
 
-    /**
-     * A sheet name Excel will accept, and one that is unique within the workbook.
-     *
-     * <p>Both halves matter and both come from real table names: {@code WorkbookUtil} strips the
-     * characters Excel forbids, and the length trim plus the numeric suffix stop two long table
-     * names colliding into one sheet - which POI reports as an exception on write rather than as
-     * anything a caller could have predicted.</p>
-     */
     private static String safeName(String requested, Workbook workbook) {
         String base = WorkbookUtil.createSafeSheetName(
                 requested == null || requested.isBlank() ? "Sheet" : requested);

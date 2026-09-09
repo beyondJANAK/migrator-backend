@@ -6,12 +6,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One row of the environment switcher.
- *
- * <p>Narrower than {@code EnvironmentRes}: a picker fires on every keystroke, and display order,
- * member counts and descriptions are not what anyone reads while choosing one.</p>
- */
 @Getter
 @Setter
 @Builder

@@ -33,6 +33,5 @@ public class ProjectRes {
      */
     private long memberCount;
 
-    /** Environments defined in this project (Project_Requirement.md §3). */
     private long environmentCount;
 }

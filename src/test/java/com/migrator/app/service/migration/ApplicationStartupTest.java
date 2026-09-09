@@ -1,7 +1,7 @@
 package com.migrator.app.service.migration;
 
-import io.minio.MinioClient;
 import com.migrator.app.service.account.PermissionService;
+import io.minio.MinioClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -9,7 +9,9 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+
 import java.sql.DriverManager;
+import java.util.Base64;
 import java.util.UUID;
 
 /** Fresh database startup validates Flyway, Hibernate, bean wiring and bootstrap seeding together. */
@@ -29,9 +31,9 @@ class ApplicationStartupTest {
         registry.add("spring.datasource.url",()->url);
         registry.add("spring.datasource.username",()->"postgres");
         registry.add("spring.datasource.password",()->"migrator-test-only");
-        registry.add("jwt.secret-key",()->java.util.Base64.getEncoder().encodeToString(new byte[32]));
-        registry.add("jwt.refresh-key",()->java.util.Base64.getEncoder().encodeToString(new byte[48]));
-        registry.add("app.encryption-key",()->java.util.Base64.getEncoder().encodeToString(new byte[32]));
+        registry.add("jwt.secret-key",()->Base64.getEncoder().encodeToString(new byte[32]));
+        registry.add("jwt.refresh-key",()->Base64.getEncoder().encodeToString(new byte[48]));
+        registry.add("app.encryption-key",()->Base64.getEncoder().encodeToString(new byte[32]));
         registry.add("app.cors.allowed-origins",()->"http://localhost:5173");
         registry.add("app.bootstrap-password",()->"test-bootstrap-secret");
         registry.add("minio.access-key",()->"test");

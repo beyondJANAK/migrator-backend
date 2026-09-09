@@ -1,14 +1,14 @@
 package com.migrator.app.service.console;
 
-import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.res.PaginatedRes;
 import com.migrator.app.core.exception.AccessDeniedException;
 import com.migrator.app.core.exception.BadRequestException;
+import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
-import com.migrator.app.core.utils.EntityLookupUtil;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.console.QueryExecReq;
 import com.migrator.app.dto.req.console.QueryHistoryFilterReq;
@@ -20,14 +20,16 @@ import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.console.QueryHistory;
 import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.enums.console.StatementKind;
+import com.migrator.app.enums.rbac.ModuleCode;
+import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.mapper.console.QueryConsoleMapper;
 import com.migrator.app.repo.console.QueryHistoryRepository;
 import com.migrator.app.repo.environment.EnvironmentRepository;
+import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.connection.DynamicDataSourceService;
 import com.migrator.app.service.console.SqlStatementAnalyzer.ParsedStatement;
-import com.migrator.app.service.account.PermissionService;
-import com.migrator.app.service.access.ProjectAccess;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -41,38 +43,12 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 
-/**
- * Runs ad-hoc SQL against a project's databases - the console screen.
- *
- * <p>This is the one place in the app where a user's text reaches a database unparameterised, so
- * the design starts from what stops it being reckless rather than from what makes it work:</p>
- *
- * <ol>
- *   <li><b>Which database.</b> Only through {@link ConnectionService#requireUsableConnection},
- *       which is what enforces that the connection is in this project, in an environment the
- *       caller is assigned to, and enabled. A console cannot reach a database its user could not
- *       already see on the connections screen.</li>
- *   <li><b>Which statements.</b> Every statement is classified and checked separately against the
- *       caller's grants on {@code SQL_CONSOLE}. VIEW is a read-only console; DELETE is needed to
- *       run a DROP. A script is refused whole if any statement in it is not allowed - a partly
- *       executed script is worse than a rejected one.</li>
- *   <li><b>Which are worth stopping for.</b> An UPDATE or DELETE with no WHERE, a TRUNCATE, a DROP,
- *       or anything unrecognised comes back as a refusal listing what it would do. Only a second,
- *       explicitly confirmed request runs it.</li>
- *   <li><b>How much it can cost.</b> Reads are capped at a row limit and every statement at a
- *       query timeout, so neither a careless {@code select *} nor a lock wait can hold a request
- *       thread or fill a browser tab.</li>
- * </ol>
- *
- * <p>Statements run one at a time on a single pooled connection with autocommit on, which is what
- * makes an explicit {@code BEGIN} in the script behave the way it would in any other client. If one
- * fails, the rest are abandoned and the response reports exactly how far it got - the statements
- * before it have already committed, and pretending otherwise would be a lie the user acts on.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class QueryConsoleService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     /** Enough to read, small enough that nobody pulls a table into a browser by reflex. */
     private static final int DEFAULT_MAX_ROWS = 200;
@@ -141,9 +117,12 @@ public class QueryConsoleService {
     public PaginatedRes<QueryHistoryRes> listHistory(Long projectId, QueryHistoryFilterReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
-        return PaginatedResHandler.getPaginatedData(queryConsoleMapper.getHistory(
-                projectId, authenticatedUser.getId(), req.getConnectionId(),
-                req.isFailedOnly(), req.getSearchValue(), req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(
+                queryConsoleMapper.getHistory(
+                        projectId, authenticatedUser.getId(), req.getConnectionId(),
+                        req.isFailedOnly(), req.getSearchValue(), req.getPagination()
+                )
+        );
     }
 
     /**
@@ -161,15 +140,6 @@ public class QueryConsoleService {
         }
     }
 
-    /**
-     * Refuses to write through a connection marked read-only.
-     *
-     * <p>Checked here rather than left to the database because the credential very often <i>can</i>
-     * write - a migration tool is usually handed an account that can do everything, and the flag on
-     * the connection is how someone records that a particular database is nonetheless not ours to
-     * change. It is not a permission and no grant lifts it; the fix is to edit the connection,
-     * which is a deliberate act that leaves an audit trail of its own.</p>
-     */
     private void assertConnectionWritable(DbConnection connection, List<ParsedStatement> statements) {
         if (connection.getAccessMode().allowsWrites()) {
             return;
@@ -191,19 +161,12 @@ public class QueryConsoleService {
         return environment != null && environment.isProduction();
     }
 
-    /**
-     * Refuses the whole script unless every statement in it is permitted.
-     *
-     * <p>Checked up front rather than as each statement is reached: stopping halfway through a
-     * script because statement four needed a grant the caller lacks would leave the database in a
-     * state nobody asked for, having already run one through three.</p>
-     */
     private void assertAllowed(Long projectId, List<ParsedStatement> statements) {
         Long userId = authenticatedUser.getId();
         for (ParsedStatement statement : statements) {
             StatementKind kind = statement.kind();
             if (kind == StatementKind.OTHER) {
-                for (com.migrator.app.enums.rbac.PermissionAction action : com.migrator.app.enums.rbac.PermissionAction.values()) {
+                for (PermissionAction action : PermissionAction.values()) {
                     if (!permissionService.hasPermission(userId, ModuleCode.SQL_CONSOLE.code(), action)) {
                         throw new AccessDeniedException("Unclassified or mixed SQL requires every console permission.");
                     }
@@ -326,15 +289,6 @@ public class QueryConsoleService {
                 .build();
     }
 
-    /**
-     * One cell, as something JSON can carry.
-     *
-     * <p>Numbers, booleans and strings go through untouched so the grid can right-align a number
-     * and show a null as a null rather than as the word. Everything else - timestamps, arrays,
-     * json, uuid, enums, the driver's own types - becomes its text form, which is what the database
-     * would print anyway. Binary is the exception: a preview, because nobody wants a megabyte of
-     * hex in a table cell.</p>
-     */
     private Object cell(ResultSet rs, int columnIndex) throws SQLException {
         Object value = rs.getObject(columnIndex);
         return switch (value) {
@@ -388,18 +342,15 @@ public class QueryConsoleService {
     }
 
     private QueryHistory toHistory(Long projectId, DbConnection connection, StatementResultRes result) {
-        return QueryHistory.builder()
-                .userId(authenticatedUser.getId())
-                .projectId(projectId)
-                .connectionId(connection.getId())
-                .connectionName(connection.getName())
-                .statementSql(truncate(result.getSql(), HISTORY_SQL_LIMIT))
-                .kind(result.getKind())
-                .succeeded(result.getError() == null)
-                .rowCount(result.getRowCount())
-                .elapsedMs(result.getElapsedMs())
-                .errorMessage(truncate(result.getError(), HISTORY_ERROR_LIMIT))
-                .build();
+        QueryHistory mappedQueryHistory = nullAwareBeanUtils.copyForInsert(result, QueryHistory::new, "userId", "projectId", "connectionId", "connectionName", "statementSql", "succeeded", "errorMessage");
+        mappedQueryHistory.setUserId(authenticatedUser.getId());
+        mappedQueryHistory.setProjectId(projectId);
+        mappedQueryHistory.setConnectionId(connection.getId());
+        mappedQueryHistory.setConnectionName(connection.getName());
+        mappedQueryHistory.setStatementSql(truncate(result.getSql(), HISTORY_SQL_LIMIT));
+        mappedQueryHistory.setSucceeded(result.getError() == null);
+        mappedQueryHistory.setErrorMessage(truncate(result.getError(), HISTORY_ERROR_LIMIT));
+        return mappedQueryHistory;
     }
 
     /**

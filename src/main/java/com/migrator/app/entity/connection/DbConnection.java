@@ -18,19 +18,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * A database the platform migrates from or to (Project_Requirement.md §4). PostgreSQL only for now,
- * so there is no driver/vendor column - adding one later is a column, not a redesign.
- *
- * <p>Connections belong to an <b>environment</b>, not to a project directly: "the CRM database in
- * QA" and "the CRM database in Production" are different servers with different credentials, and a
- * migration profile written against one has to be runnable against the other. {@link #projectId} is
- * denormalized alongside so authorization and listing never need a join back through environments.</p>
- *
- * <p>{@link #passwordEncrypted} holds AES-GCM ciphertext, never plaintext, and is never returned by
- * any response DTO (§4, §22). {@link #enabled} is an operational toggle, distinct from the
- * inherited {@code isActive} soft-delete flag.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -93,7 +80,6 @@ public class DbConnection extends AuditActiveEntity {
     @Builder.Default
     private ConnectionAccessMode accessMode = ConnectionAccessMode.READ_ONLY;
 
-    /** §4 "Enable / Disable Connection" - reversible, and not a delete. */
     @Column(name = "enabled", nullable = false)
     @Builder.Default
     private boolean enabled = true;

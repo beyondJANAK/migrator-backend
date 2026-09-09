@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.account.UserRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface UserMapper {
@@ -42,4 +42,8 @@ public interface UserMapper {
             order by u.username
             """)
     List<DropdownRes> getUserOptions();
+    @Select("""
+            select id, username, email, is_active as isActive from users where id = #{id}
+            """)
+    Optional<UserRes> getUserById(Long id);
 }

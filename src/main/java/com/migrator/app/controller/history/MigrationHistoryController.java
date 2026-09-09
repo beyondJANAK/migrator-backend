@@ -21,18 +21,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Migration history (Project_Requirement.md §17).
- *
- * <p>Not nested under a project, unlike every other migration endpoint. History is asked across
- * projects - "what ran last Tuesday", "what has this platform written to production" - and a path
- * that required a project first could not express the question.</p>
- *
- * <p>The annotation therefore checks the grant only: {@code MIGRATION_HISTORY:VIEW} is app-wide,
- * because roles are. The other half of a project-scoped permission, membership, is a predicate
- * inside the queries - it has to be, since there is no single project here to name. Everything
- * below is a read; nothing in this controller writes anything.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.History.HISTORY_URL)
@@ -73,12 +61,6 @@ public class MigrationHistoryController extends BaseController {
                         Message.SUCCESS, "Projects fetched"));
     }
 
-    /**
-     * The profiles that appear in the caller's history.
-     *
-     * <p>{@code projectId} is optional and narrows the list, so choosing a project shortens the
-     * profile filter beside it rather than leaving entries that can no longer match anything.</p>
-     */
     @GetMapping(ApiConstants.History.PROFILES)
     @RequiresPermission(module = ModuleCode.MIGRATION_HISTORY, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> profiles(@RequestParam(required = false) Long projectId) {

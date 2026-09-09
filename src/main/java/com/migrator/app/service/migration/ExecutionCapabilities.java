@@ -3,8 +3,9 @@ package com.migrator.app.service.migration;
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.profile.*;
 import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.service.migration.source.SourceHandle;
 import com.migrator.app.enums.profile.*;
+import com.migrator.app.service.migration.source.SourceHandle;
+
 import java.util.*;
 
 /** Explicit limits shared by preflight and execution, until richer recovery keys are implemented. */

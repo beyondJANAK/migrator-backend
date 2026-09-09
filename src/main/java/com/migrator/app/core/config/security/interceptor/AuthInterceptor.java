@@ -13,13 +13,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-/**
- * Per-request identity gate. Requires a URN header (traceability) and a deviceId header
- * with a real MBL_/WEB_/UNKNOWN_ prefix - this is the R1 fix from BACKEND_PROJECT_PATTERN.md
- * §30: the original reference had this check as a boolean tautology
- * ({@code !(a.startsWith("MBL_") || !a.startsWith("WEB_") || !a.equals("UNKNOWN_"))}) that could
- * never be true, so any deviceId passed. Here it's a real prefix check.
- */
 @Configuration
 @RequiredArgsConstructor
 public class AuthInterceptor implements HandlerInterceptor {

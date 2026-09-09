@@ -3,25 +3,25 @@ package com.migrator.app.service.account;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.PaginatedRes;
-import com.migrator.app.core.utils.handler.PaginatedResHandler;
-import com.migrator.app.mapper.rbac.RoleMapper;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
+import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.rbac.AssignRoleReq;
 import com.migrator.app.dto.req.rbac.ModulePermissionReq;
 import com.migrator.app.dto.req.rbac.RoleReq;
 import com.migrator.app.dto.res.rbac.AppModuleRes;
-import com.migrator.app.dto.res.rbac.ModulePermissionRes;
 import com.migrator.app.dto.res.rbac.RoleRes;
 import com.migrator.app.entity.rbac.AppModule;
 import com.migrator.app.entity.rbac.Role;
 import com.migrator.app.entity.rbac.RolePermission;
 import com.migrator.app.entity.rbac.UserRole;
 import com.migrator.app.enums.rbac.PermissionAction;
+import com.migrator.app.mapper.rbac.RoleMapper;
 import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.rbac.AppModuleRepository;
 import com.migrator.app.repo.rbac.RolePermissionRepository;
@@ -32,11 +32,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
 
 /** Admin management of dynamic roles, their module grants, and user assignments. */
 @Service
@@ -50,6 +46,7 @@ public class RoleService {
     private final UserRepository userRepository;
     private final PermissionService permissionService;
     private final RoleMapper roleMapper;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
     /** Save or update a role and replace its grant set in one call (id null = create). */
@@ -74,8 +71,7 @@ public class RoleService {
             // silently break if an edit could change it.
             role.setCode(req.getCode());
         }
-        role.setName(req.getName());
-        role.setDescription(req.getDescription());
+        nullAwareBeanUtils.copyProperties(req, role, "code");
         roleRepository.save(role);
 
         // A system role always holds every permission - the seeder re-grants the full set on each
@@ -93,21 +89,18 @@ public class RoleService {
 
     public RoleRes getRoleById(Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        Role role = EntityLookupUtil.findInactiveByIdOrThrow(roleRepository, id, "Role");
-        return toRes(role, rolePermissionRepository.findActiveByRole(id));
+        return roleMapper.getRoleById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Role not found."));
     }
 
     public PaginatedRes<RoleRes> pageRoles(SearchFilter req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return PaginatedResHandler.getPaginatedData(roleMapper.getRoles(
-                req.getSearchValue() == null ? "" : req.getSearchValue().trim(), req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(roleMapper.getRoles(req.getSearchValue() == null ? "" : req.getSearchValue().trim(), req.getPagination()));
     }
 
     public List<RoleRes> listRoles() {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return roleRepository.findAll().stream()
-                .map(role -> toRes(role, rolePermissionRepository.findActiveByRole(role.getId())))
-                .toList();
+        return roleMapper.listRoles();
     }
 
     /**
@@ -116,18 +109,7 @@ public class RoleService {
      */
     public List<AppModuleRes> listModules() {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
-        return appModuleRepository.findActive(null).stream()
-                .map(m -> AppModuleRes.builder()
-                        .id(m.getId())
-                        .code(m.getCode())
-                        .name(m.getName())
-                        .route(m.getRoute())
-                        .icon(m.getIcon())
-                        .scope(m.getScope().name())
-                        .parentCode(m.getParentCode())
-                        .displayOrder(m.getDisplayOrder())
-                        .build())
-                .toList();
+        return roleMapper.getModules();
     }
 
     @Transactional
@@ -168,7 +150,6 @@ public class RoleService {
             EntityLookupUtil.existsByIdOrThrow(roleRepository, roleId, "Role");
         }
 
-        // Bulk delete first so it flushes before the re-inserts (BACKEND_PROJECT_PATTERN.md §25).
         userRoleRepository.deleteAllByUser(req.getUserId());
 
         List<UserRole> assignments = req.getRoleIds().stream().distinct()
@@ -197,7 +178,7 @@ public class RoleService {
 
             // Distinct guards the (role, module, action) unique constraint against a duplicated
             // action in the request body.
-            for (PermissionAction action : entry.getActions().stream().distinct().toList()) {
+            for (PermissionAction action : entry.getActions().stream().map(PermissionAction::valueOf).distinct().toList()) {
                 grants.add(RolePermission.builder()
                         .roleId(roleId)
                         .moduleId(module.getId())
@@ -206,35 +187,6 @@ public class RoleService {
             }
         }
         rolePermissionRepository.saveAll(grants);
-    }
-
-    private RoleRes toRes(Role role, List<RolePermission> grants) {
-        Map<Long, Set<String>> actionsByModuleId = new LinkedHashMap<>();
-        for (RolePermission grant : grants) {
-            actionsByModuleId.computeIfAbsent(grant.getModuleId(), k -> new TreeSet<>()).add(grant.getAction().name());
-        }
-
-        List<ModulePermissionRes> permissions = new ArrayList<>();
-        if (!actionsByModuleId.isEmpty()) {
-            for (AppModule module : appModuleRepository.findAllById(actionsByModuleId.keySet())) {
-                permissions.add(ModulePermissionRes.builder()
-                        .moduleId(module.getId())
-                        .moduleCode(module.getCode())
-                        .moduleName(module.getName())
-                        .actions(List.copyOf(actionsByModuleId.get(module.getId())))
-                        .build());
-            }
-        }
-
-        return RoleRes.builder()
-                .id(role.getId())
-                .code(role.getCode())
-                .name(role.getName())
-                .description(role.getDescription())
-                .system(role.isSystem())
-                .isActive(role.isActive())
-                .permissions(permissions)
-                .build();
     }
 
     /** Seeded roles stay intact - deleting the bootstrap admin role would lock everyone out. */

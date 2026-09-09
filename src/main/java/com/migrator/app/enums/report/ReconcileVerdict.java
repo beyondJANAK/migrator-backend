@@ -2,14 +2,6 @@ package com.migrator.app.enums.report;
 
 import lombok.Getter;
 
-/**
- * What reconciliation concluded about one table pairing (platform review §41).
- *
- * <p>Three outcomes and not two, because "could not check" is a real answer and must never be
- * rendered as a pass. A reconciliation that quietly reports success for a table it was unable to
- * count is worse than no reconciliation at all - it is the same output as a genuine match, on the
- * one screen whose entire purpose is to be believed.</p>
- */
 @Getter
 public enum ReconcileVerdict {
 

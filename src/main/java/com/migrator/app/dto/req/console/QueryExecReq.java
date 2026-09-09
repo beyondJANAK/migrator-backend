@@ -27,13 +27,5 @@ public class QueryExecReq {
      */
     private Integer maxRows;
 
-    /**
-     * The user has seen the warnings and wants to proceed anyway.
-     *
-     * <p>False on the first attempt, always. An UPDATE with no WHERE comes back as a refusal
-     * carrying the list of what it would do, and only a second, deliberate request runs it. The
-     * editor draws its own warnings, but this flag is what actually gates execution - a check that
-     * lives only in the client is a check that a client can skip.</p>
-     */
     private boolean confirmed;
 }

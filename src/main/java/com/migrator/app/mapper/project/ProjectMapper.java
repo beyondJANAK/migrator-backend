@@ -7,10 +7,10 @@ import com.migrator.app.dto.res.project.ProjectPickRes;
 import com.migrator.app.dto.res.project.ProjectRes;
 import com.migrator.app.dto.res.project.UserRoleRow;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface ProjectMapper {
@@ -88,14 +88,6 @@ public interface ProjectMapper {
             """)
     long countMembers(Long projectId);
 
-    /**
-     * Projects the user may open, for the init payload - id and name only, never a full row.
-     *
-     * <p>The branch lives in SQL so this stays one query: a caller holding {@code PROJECTS:VIEW} at
-     * system level (an administrator) sees every live project, anyone else sees only the ones they
-     * are a member of. Archived projects are excluded - they are reachable from the Projects
-     * screen, not from the working navigation.</p>
-     */
     @Select("""
             select p.id as id, p.name as name
             from projects p
@@ -131,4 +123,15 @@ public interface ProjectMapper {
             order by p.name
             """)
     Page<ProjectPickRes> pickProjects(Long userId, boolean isAdmin, String searchValue, Page<ProjectPickRes> page);
+
+    @Select("""
+            select p.id, p.code, p.name, p.description, p.status, p.batch_size,
+                   p.stop_on_error, p.is_active as isActive,
+                   (select count(distinct pm.user_id) from project_members pm
+                    where pm.project_id = p.id and pm.is_active = true) as memberCount,
+                   (select count(*) from environments e where e.project_id = p.id
+                    and e.is_active = true) as environmentCount
+            from projects p where p.id = #{id} and p.is_active = true
+            """)
+    Optional<ProjectRes> getProjectById(Long id);
 }

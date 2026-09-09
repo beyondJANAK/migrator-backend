@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/** Save-or-update a project (id null = create) - Project_Requirement.md §2. */
 @Getter
 @Setter
 public class ProjectReq {

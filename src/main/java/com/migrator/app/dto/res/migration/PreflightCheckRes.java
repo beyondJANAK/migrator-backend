@@ -9,12 +9,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One thing preflight found.
- *
- * <p>Carries where as well as what: a report saying "a destination column is missing" across a
- * forty-table profile is a search, while one naming the table mapping and the column is a fix.</p>
- */
 @Getter
 @Setter
 @Builder

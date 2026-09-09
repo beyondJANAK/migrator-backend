@@ -7,13 +7,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-/**
- * Tests connection details before they are saved (Project_Requirement.md §4, "Test Connection").
- *
- * <p>Carries the details rather than an id so the form can be verified while it is still being
- * filled in. When {@link #id} is set and {@link #password} is blank, the stored password is used -
- * that is what makes "test" work on an edit form, where the password was never sent to the client.</p>
- */
 @Getter
 @Setter
 public class ConnectionTestReq {

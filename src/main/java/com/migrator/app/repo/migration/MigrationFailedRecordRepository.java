@@ -37,16 +37,6 @@ public interface MigrationFailedRecordRepository extends GenericRepo<MigrationFa
     """, nativeQuery = true)
     void deleteAllByProject(Long projectId);
 
-    // --- slice 9: retrying --------------------------------------------------------------------
-
-    /**
-     * The records a "retry everything" pass would take, oldest first and bounded.
-     *
-     * <p>Ordered by table then id, not by id alone. The retry opens one writer per table pairing and
-     * an interleaved order would reopen the same statement over and over; grouping them means one
-     * prepared insert per table, which is the difference between a retry of a thousand rows costing
-     * a thousand statement preparations and costing a handful.</p>
-     */
     @Query(value = """
             select * from migration_failed_records f
             where f.run_id = ?1 and f.is_active = true and f.status = 'OPEN'
@@ -99,9 +89,7 @@ public interface MigrationFailedRecordRepository extends GenericRepo<MigrationFa
             order by f.destination_table, f.id
             limit ?6
     """, nativeQuery = true)
-    List<MigrationFailedRecord> findForExport(Long runId, String status, String failureKind,
-                                              String errorCategory, String destinationTable,
-                                              int limit);
+    List<MigrationFailedRecord> findForExport(Long runId, String status, String failureKind, String errorCategory, String destinationTable, int limit);
 
     /** The distinct destination tables in a run's queue, for the screen's table filter. */
     @Query(value = """

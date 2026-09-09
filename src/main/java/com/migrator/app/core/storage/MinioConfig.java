@@ -23,14 +23,6 @@ public class MinioConfig {
                 .build();
     }
 
-    /**
-     * Creates the buckets the app writes to, if they don't exist yet.
-     *
-     * <p>Failures are logged, not thrown: object storage is only needed by the file-handling
-     * features (Excel import, report/failed-record export), so an unreachable or
-     * wrongly-credentialed MinIO must not stop the rest of the application from starting. Those
-     * features surface a clear error at call time instead.</p>
-     */
     @Bean
     public CommandLineRunner ensureBuckets(MinioClient client) {
         return args -> {

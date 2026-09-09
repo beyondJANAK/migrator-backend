@@ -1,5 +1,6 @@
 package com.migrator.app.dto.req.rbac;
 
+import com.migrator.app.core.annotation.ValidEnum;
 import com.migrator.app.enums.rbac.PermissionAction;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -17,5 +18,6 @@ public class ModulePermissionReq {
     private String moduleCode;
 
     @NotEmpty
-    private List<PermissionAction> actions;
+    @ValidEnum(enumClass = PermissionAction.class)
+    private List<String> actions;
 }

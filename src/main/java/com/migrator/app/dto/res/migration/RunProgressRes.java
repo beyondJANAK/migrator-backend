@@ -7,13 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One live progress frame, pushed to {@code /topic/migrations/{runId}}.
- *
- * <p>Deliberately small. It goes out several times a second for the length of a run, and every
- * field on it is one the progress bar actually reads - the full run, with its per-table breakdown,
- * is a separate fetch made when someone opens the screen rather than something re-sent continuously.</p>
- */
 @Getter
 @Setter
 @Builder

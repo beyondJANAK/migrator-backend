@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admin user management (Project_Requirement.md §1). Gated on the USERS module. */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.User.USERS_URL)

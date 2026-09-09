@@ -1,19 +1,13 @@
 package com.migrator.app.dto.res.account;
 
-import java.time.LocalDateTime;
-
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * A user row for the admin list and detail screens. Carries no password field of any kind.
- *
- * <p>{@code systemRoles} is a comma-joined list built in SQL rather than an extra query per row -
- * the list screen would otherwise issue N+1 lookups.</p>
- */
+import java.time.LocalDateTime;
+
 @Getter
 @Setter
 @Builder

@@ -17,8 +17,8 @@ import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.enums.migration.IssueSeverity;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
-import com.migrator.app.service.profile.MappingService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.profile.MappingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -32,23 +32,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * A migration that reads everything and writes nothing (Project_Requirement.md §14).
- *
- * <p>Preflight first, always. When it does not pass there is no dry run: reading a million rows
- * against a mapping whose destination column no longer exists would spend real time proving
- * something already known, and every row would report the same problem.</p>
- *
- * <p>Then, per table, a bounded sample is read and put through the same {@link RowComposer},
- * {@link RowTransformer} and {@link RowValidator} the engine will use in slice 8. That sharing is
- * the whole design: a dry run computed by different code from the run it predicts is a prediction
- * of nothing. What it cannot answer is what only writing can - a unique index the destination will
- * refuse, a key the run has not assigned yet - and it says so rather than guessing.</p>
- *
- * <p>Nothing is persisted. A dry run is a question about a profile as it stands, and its answer
- * stops being true the moment either schema changes; a stored copy would look authoritative and
- * quietly go stale. Runs that really happened are slice 8's, and their history is slice 10's.</p>
- */
+import static com.migrator.app.core.utils.common.ExceptionUtils.rootMessage;
+import static com.migrator.app.core.utils.common.StringUtils.splitCsvStripped;
+
 @Service
 @RequiredArgsConstructor
 public class DryRunService {
@@ -127,13 +113,6 @@ public class DryRunService {
                 .build();
     }
 
-    /**
-     * §26 - a handful of real rows through one table mapping, before and after.
-     *
-     * <p>The same composer as the dry run, called with the same arguments. The gap it closes is
-     * that the wizard maps columns and never shows what a value becomes; the gap it must not open
-     * is a second opinion about that.</p>
-     */
     public MappingPreviewRes preview(Long projectId, Long profileId, Long tableMappingId,
                                      MappingPreviewReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -210,29 +189,22 @@ public class DryRunService {
                 }
                 String before = text(value.before());
                 String after = text(value.after());
-                values.add(PreviewValueRes.builder()
-                        .destinationColumn(value.destinationColumn())
-                        .sourceColumn(sourceLabel(mapping))
-                        .before(before)
-                        .after(after)
-                        .changed(before == null ? after != null : !before.equals(after))
-                        .errorCategory(category)
-                        .error(error)
-                        .build());
+                values.add(new PreviewValueRes(
+                        value.destinationColumn(),
+                        sourceLabel(mapping),
+                        before,
+                        after,
+                        before == null ? after != null : !before.equals(after),
+                        category,
+                        error));
             }
             if (!rowValid) {
                 invalid++;
             }
-            previewed.add(PreviewRowRes.builder()
-                    .rowNumber(index + 1)
-                    .valid(rowValid)
-                    .values(values)
-                    .build());
+            previewed.add(new PreviewRowRes(index + 1, rowValid, values));
         }
         return preview.rows(previewed).invalidRows(invalid).build();
     }
-
-    // --- one table ---------------------------------------------------------------------------
 
     private DryRunTableRes runTable(PreflightService.Resolved resolved, TableMappingRes table,
                                     LookupResolver.Session lookups, int sampleSize,
@@ -258,11 +230,10 @@ public class DryRunService {
                     .build();
         }
 
-        // §13 "Duplicate rows" - the source contradicting itself, which is a different problem from
         // colliding with what is already in the destination and is only visible across rows.
         Set<String> seenKeys = new LinkedHashSet<>();
         List<String> duplicateKeyColumns = table.isDetectDuplicateRows()
-                ? splitCsv(table.getKeyColumns()) : List.of();
+                ? splitCsvStripped(table.getKeyColumns()) : List.of();
 
         long valid = 0;
         long invalid = 0;
@@ -331,14 +302,6 @@ public class DryRunService {
                 .build();
     }
 
-    // --- helpers -------------------------------------------------------------------------------
-
-    /**
-     * The tables in the order a run would write them, which is the order the report reads in.
-     *
-     * <p>Preflight already resolved it from the destination's foreign keys; falling back to the
-     * profile's own order only matters when there is no dependency to respect.</p>
-     */
     private List<TableMappingRes> inRunOrder(PreflightService.Resolved resolved) {
         if (resolved.tableOrder().isEmpty()) {
             return resolved.includedTables();
@@ -410,14 +373,6 @@ public class DryRunService {
         return String.join(" | ", parts);
     }
 
-    /**
-     * §14 "Estimated Time".
-     *
-     * <p>The sample's rate applied to the whole, and honestly an order of magnitude rather than a
-     * forecast - it excludes the writes, which are most of a real run's work. Reported anyway
-     * because "a minute or a weekend" is a real question, and an answer wrong by half beats none.
-     * Zero when nothing was sampled, rather than a number derived from dividing by nothing.</p>
-     */
     private long extrapolate(long elapsedMs, long sampledRows, long estimatedTotalRows) {
         if (sampledRows <= 0 || estimatedTotalRows <= 0) {
             return 0;
@@ -435,31 +390,6 @@ public class DryRunService {
                 ? rendered : rendered.substring(0, SAMPLE_VALUE_LENGTH) + "…";
     }
 
-    private List<String> splitCsv(String value) {
-        if (value == null) {
-            return List.of();
-        }
-        return java.util.Arrays.stream(value.split(","))
-                .map(String::strip)
-                .filter(part -> !part.isEmpty())
-                .toList();
-    }
-
-    private String rootMessage(Throwable error) {
-        Throwable cause = error;
-        while (cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        return cause.getMessage() == null ? error.toString() : cause.getMessage();
-    }
-
-    /**
-     * Counts problems by kind rather than listing them per row.
-     *
-     * <p>A dry run over a large table finds the same five problems thousands of times. A list of
-     * thousands of failures is not a report - it is one sentence repeated until nobody reads it -
-     * so what is kept is the kind, how often it happened, and one example to make it concrete.</p>
-     */
     private final class IssueTally {
 
         private final Map<String, DryRunIssueRes> issues = new LinkedHashMap<>();
@@ -472,14 +402,7 @@ public class DryRunService {
                 existing.setOccurrences(existing.getOccurrences() + occurrences);
                 return;
             }
-            issues.put(key, DryRunIssueRes.builder()
-                    .category(category)
-                    .severity(severity)
-                    .columnName(column)
-                    .message(message)
-                    .occurrences(occurrences)
-                    .sampleValue(text(sampleValue))
-                    .build());
+            issues.put(key, new DryRunIssueRes(category, severity, column, message, occurrences, text(sampleValue)));
         }
 
         private void copyInto(IssueTally other) {

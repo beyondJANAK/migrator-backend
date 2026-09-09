@@ -27,15 +27,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Migration profile administration and its table/column mappings (Project_Requirement.md §5, §8,
- * §9). Gated on the MIGRATION_PROFILES module within the project in the path; the service narrows
- * further to the environments the caller's membership reaches, which the annotation cannot see.
- *
- * <p>Saving mappings is an UPDATE on the profile, not a CREATE, whatever it does to individual
- * mapping rows: the thing being changed is the profile, and someone allowed to create profiles but
- * not to edit them must not be able to rewrite an existing one's mappings.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Profile.PROFILES_URL)
@@ -71,6 +62,13 @@ public class ProfileController extends BaseController {
                         Message.SUCCESS, "Migration profile fetched"));
     }
 
+    @GetMapping(ApiConstants.Profile.ACTIVATION_BLOCKERS)
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> activationBlockers(@PathVariable Long projectId, @PathVariable Long id) {
+        return ResponseEntity.ok(successResponse(profileService.getActivationBlockers(projectId, id),
+                Message.SUCCESS, "Activation blockers fetched"));
+    }
+
     /** Runnable profiles only, for the migration launcher in later slices. */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
@@ -81,7 +79,6 @@ public class ProfileController extends BaseController {
                         Message.SUCCESS, "Migration profiles fetched"));
     }
 
-    /** §5 "Duplicate" - a new profile, so CREATE rather than UPDATE. */
     @PostMapping(ApiConstants.Profile.DUPLICATE)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> duplicateProfile(@PathVariable Long projectId, @PathVariable Long id) {
@@ -91,7 +88,6 @@ public class ProfileController extends BaseController {
                         Message.SAVE, "Migration profile"));
     }
 
-    /** §5 "Activate / Deactivate". Refused with a reason when the profile could not actually run. */
     @PostMapping(GlobalApiConstants.Generic.TOGGLE)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> toggleProfile(@PathVariable Long projectId, @PathVariable Long id) {
@@ -109,8 +105,6 @@ public class ProfileController extends BaseController {
                         profileService.deleteProfile(projectId, id),
                         Message.DELETED, "Migration profile"));
     }
-
-    // --- schema, for the mapping screens ------------------------------------------------------
 
     @GetMapping(ApiConstants.Profile.SOURCE_TABLES)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
@@ -148,8 +142,6 @@ public class ProfileController extends BaseController {
                         Message.SUCCESS, "Columns fetched"));
     }
 
-    // --- table mappings (§8) -------------------------------------------------------------------
-
     @GetMapping(ApiConstants.Profile.TABLE_MAPPINGS)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
     public ResponseEntity<GlobalApiRes<?>> listTableMappings(@PathVariable Long projectId, @PathVariable Long id) {
@@ -168,10 +160,6 @@ public class ProfileController extends BaseController {
                         Message.SAVE, "Table mappings"));
     }
 
-    /**
-     * §8 "Auto Mapping". A proposal only - nothing is written until the client posts it back
-     * through {@link #saveTableMappings}.
-     */
     @GetMapping(ApiConstants.Profile.SUGGEST_TABLE_MAPPINGS)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> suggestTableMappings(@PathVariable Long projectId, @PathVariable Long id) {
@@ -189,8 +177,6 @@ public class ProfileController extends BaseController {
                         mappingService.deleteTableMapping(projectId, id, tableMappingId),
                         Message.DELETED, "Table mapping"));
     }
-
-    // --- column mappings (§9) ------------------------------------------------------------------
 
     @GetMapping(ApiConstants.Profile.COLUMN_MAPPINGS)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
@@ -210,7 +196,6 @@ public class ProfileController extends BaseController {
                         Message.SAVE, "Column mappings"));
     }
 
-    /** §9 "Auto Mapping" - a proposal for every destination column, matched or not. */
     @GetMapping(ApiConstants.Profile.SUGGEST_COLUMN_MAPPINGS)
     @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
     public ResponseEntity<GlobalApiRes<?>> suggestColumnMappings(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long tableMappingId) {

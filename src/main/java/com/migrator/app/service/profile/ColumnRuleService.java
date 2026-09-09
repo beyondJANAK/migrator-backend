@@ -1,6 +1,7 @@
 package com.migrator.app.service.profile;
 
 import com.migrator.app.core.exception.BadRequestException;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.profile.ColumnMappingReq;
 import com.migrator.app.dto.req.profile.LookupRuleReq;
 import com.migrator.app.dto.req.profile.TransformationReq;
@@ -14,6 +15,7 @@ import com.migrator.app.entity.profile.ProfileValidationRule;
 import com.migrator.app.enums.profile.ColumnMappingType;
 import com.migrator.app.enums.profile.LookupMissingAction;
 import com.migrator.app.enums.profile.ResolveVia;
+import com.migrator.app.enums.profile.RuleSeverity;
 import com.migrator.app.enums.profile.TransformationType;
 import com.migrator.app.enums.profile.ValidationRuleType;
 import com.migrator.app.repo.profile.ProfileLookupRuleRepository;
@@ -27,24 +29,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * The three kinds of rule that hang off a column mapping: foreign-key lookups (§11),
- * transformations (§12) and validations (§13).
- *
- * <p>Split out of {@link MappingService} because they share a shape and a lifecycle rather than
- * because they share a screen: each is a child of exactly one column mapping, each is replaced
- * wholesale when that mapping is saved, and each has to be cleared when it is deleted. Keeping
- * that in one place is what stops a fourth rule type being added later and quietly leaking rows
- * on delete.</p>
- *
- * <p>None of these endpoints exist on their own. Rules travel nested inside the column mapping,
- * saved in the same request and the same transaction - a separate endpoint would allow a mapping
- * to be saved as a LOOKUP with no rule to resolve it, which is a profile that passes validation
- * and cannot run.</p>
- */
+import static com.migrator.app.core.utils.common.CollectionUtils.orEmpty;
+import static com.migrator.app.core.utils.common.StringUtils.blankToNull;
+import static com.migrator.app.core.utils.common.StringUtils.isBlank;
+
 @Service
 @RequiredArgsConstructor
 public class ColumnRuleService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     /** A pipeline longer than this is a program, and belongs in a custom expression. */
     private static final int MAX_TRANSFORMATIONS = 20;
@@ -70,7 +63,7 @@ public class ColumnRuleService {
         }
         String column = row.getDestinationColumn();
 
-        if (row.getMappingType() == ColumnMappingType.LOOKUP) {
+        if (ColumnMappingType.valueOf(row.getMappingType()) == ColumnMappingType.LOOKUP) {
             assertLookupValid(row.getLookup(), column);
         }
         for (TransformationReq step : orEmpty(row.getTransformations())) {
@@ -81,15 +74,6 @@ public class ColumnRuleService {
         }
     }
 
-    /**
-     * Replaces one column mapping's rules with what was submitted.
-     *
-     * <p>Delete-then-insert rather than a diff. These rows have no identity worth preserving - a
-     * transformation is its type and its two arguments - and the pipeline's order is the list's
-     * order, so matching ids up would buy nothing but a harder-to-follow method. The column
-     * mapping above them keeps its id, which is what matters: that is the anchor everything else
-     * hangs from.</p>
-     */
     public void replaceRules(Long profileId, Long columnMappingId, ColumnMappingReq row) {
         lookupRuleRepository.deleteAllByColumnMapping(columnMappingId);
         transformationRepository.deleteAllByColumnMapping(columnMappingId);
@@ -97,13 +81,13 @@ public class ColumnRuleService {
 
         // A lookup rule left behind on a mapping that is no longer a LOOKUP would be dead
         // configuration that the next reader has to work out is unreachable.
-        if (row.getMappingType() == ColumnMappingType.LOOKUP && row.getLookup() != null) {
+        if (ColumnMappingType.valueOf(row.getMappingType()) == ColumnMappingType.LOOKUP && row.getLookup() != null) {
             LookupRuleReq lookup = row.getLookup();
-            boolean queries = lookup.getResolveVia().queriesDestination();
+            boolean queries = ResolveVia.valueOf(lookup.getResolveVia()).queriesDestination();
             lookupRuleRepository.save(ProfileLookupRule.builder()
                     .columnMappingId(columnMappingId)
                     .profileId(profileId)
-                    .resolveVia(lookup.getResolveVia())
+                    .resolveVia(ResolveVia.valueOf(lookup.getResolveVia()))
                     .sourceEntity(blankToNull(lookup.getSourceEntity()))
                     // Cleared rather than kept when the rule resolves through the identity map: a
                     // table and match column left behind describe a query nothing will ever run,
@@ -112,7 +96,7 @@ public class ColumnRuleService {
                     .lookupTable(queries ? blankToNull(lookup.getLookupTable()) : null)
                     .matchColumn(queries ? blankToNull(lookup.getMatchColumn()) : null)
                     .returnColumn(queries ? blankToNull(lookup.getReturnColumn()) : null)
-                    .onMissing(lookup.getOnMissing())
+                    .onMissing(LookupMissingAction.valueOf(lookup.getOnMissing()))
                     .defaultValue(lookup.getDefaultValue())
                     .cacheResults(lookup.isCacheResults())
                     .build());
@@ -121,18 +105,13 @@ public class ColumnRuleService {
         List<ProfileTransformation> steps = new ArrayList<>();
         int order = 0;
         for (TransformationReq step : orEmpty(row.getTransformations())) {
-            steps.add(ProfileTransformation.builder()
-                    .columnMappingId(columnMappingId)
-                    .profileId(profileId)
-                    .transformationType(step.getTransformationType())
-                    // The list's position is the pipeline position; the client does not send one,
-                    // because two sources of truth for an order can only disagree.
-                    .sequenceOrder(order++)
-                    .pattern(step.getPattern())
-                    .replacement(step.getReplacement())
-                    .expression(blankToNull(step.getExpression()))
-                    .enabled(step.isEnabled())
-                    .build());
+            ProfileTransformation mappedProfileTransformation = nullAwareBeanUtils.copyForInsert(step, ProfileTransformation::new, "columnMappingId", "profileId", "transformationType", "sequenceOrder", "expression");
+            mappedProfileTransformation.setColumnMappingId(columnMappingId);
+            mappedProfileTransformation.setProfileId(profileId);
+            mappedProfileTransformation.setTransformationType(TransformationType.valueOf(step.getTransformationType()));
+            mappedProfileTransformation.setSequenceOrder(order++);
+            mappedProfileTransformation.setExpression(blankToNull(step.getExpression()));
+            steps.add(mappedProfileTransformation);
         }
         transformationRepository.saveAll(steps);
 
@@ -141,8 +120,8 @@ public class ColumnRuleService {
             rules.add(ProfileValidationRule.builder()
                     .columnMappingId(columnMappingId)
                     .profileId(profileId)
-                    .ruleType(rule.getRuleType())
-                    .severity(rule.getSeverity())
+                    .ruleType(ValidationRuleType.valueOf(rule.getRuleType()))
+                    .severity(RuleSeverity.valueOf(rule.getSeverity()))
                     .pattern(blankToNull(rule.getPattern()))
                     .minValue(blankToNull(rule.getMinValue()))
                     .maxValue(blankToNull(rule.getMaxValue()))
@@ -153,14 +132,6 @@ public class ColumnRuleService {
         validationRuleRepository.saveAll(rules);
     }
 
-    /**
-     * Copies a profile's rules onto a duplicate of it (§5 "Duplicate").
-     *
-     * <p>{@code columnIdByOriginal} maps each original column mapping's id to its copy's, because
-     * the copies are new rows with new ids and a rule pointing at the original would silently
-     * attach itself to the profile that was duplicated - editing one profile would then change the
-     * other. A rule whose column is not in the map is dropped rather than orphaned.</p>
-     */
     public void copyForProfile(Long sourceProfileId, Long targetProfileId,
                                Map<Long, Long> columnIdByOriginal) {
         List<ProfileLookupRule> lookups = new ArrayList<>();
@@ -169,19 +140,10 @@ public class ColumnRuleService {
             if (target == null) {
                 continue;
             }
-            lookups.add(ProfileLookupRule.builder()
-                    .columnMappingId(target)
-                    .profileId(targetProfileId)
-                    .resolveVia(rule.getResolveVia())
-                    .sourceEntity(rule.getSourceEntity())
-                    .lookupSchema(rule.getLookupSchema())
-                    .lookupTable(rule.getLookupTable())
-                    .matchColumn(rule.getMatchColumn())
-                    .returnColumn(rule.getReturnColumn())
-                    .onMissing(rule.getOnMissing())
-                    .defaultValue(rule.getDefaultValue())
-                    .cacheResults(rule.isCacheResults())
-                    .build());
+            ProfileLookupRule mappedProfileLookupRule = nullAwareBeanUtils.copyForInsert(rule, ProfileLookupRule::new, "columnMappingId", "profileId");
+            mappedProfileLookupRule.setColumnMappingId(target);
+            mappedProfileLookupRule.setProfileId(targetProfileId);
+            lookups.add(mappedProfileLookupRule);
         }
         lookupRuleRepository.saveAll(lookups);
 
@@ -191,16 +153,10 @@ public class ColumnRuleService {
             if (target == null) {
                 continue;
             }
-            steps.add(ProfileTransformation.builder()
-                    .columnMappingId(target)
-                    .profileId(targetProfileId)
-                    .transformationType(step.getTransformationType())
-                    .sequenceOrder(step.getSequenceOrder())
-                    .pattern(step.getPattern())
-                    .replacement(step.getReplacement())
-                    .expression(step.getExpression())
-                    .enabled(step.isEnabled())
-                    .build());
+            ProfileTransformation mappedProfileTransformation = nullAwareBeanUtils.copyForInsert(step, ProfileTransformation::new, "columnMappingId", "profileId");
+            mappedProfileTransformation.setColumnMappingId(target);
+            mappedProfileTransformation.setProfileId(targetProfileId);
+            steps.add(mappedProfileTransformation);
         }
         transformationRepository.saveAll(steps);
 
@@ -210,17 +166,10 @@ public class ColumnRuleService {
             if (target == null) {
                 continue;
             }
-            rules.add(ProfileValidationRule.builder()
-                    .columnMappingId(target)
-                    .profileId(targetProfileId)
-                    .ruleType(rule.getRuleType())
-                    .severity(rule.getSeverity())
-                    .pattern(rule.getPattern())
-                    .minValue(rule.getMinValue())
-                    .maxValue(rule.getMaxValue())
-                    .message(rule.getMessage())
-                    .enabled(rule.isEnabled())
-                    .build());
+            ProfileValidationRule mappedProfileValidationRule = nullAwareBeanUtils.copyForInsert(rule, ProfileValidationRule::new, "columnMappingId", "profileId");
+            mappedProfileValidationRule.setColumnMappingId(target);
+            mappedProfileValidationRule.setProfileId(targetProfileId);
+            rules.add(mappedProfileValidationRule);
         }
         validationRuleRepository.saveAll(rules);
     }
@@ -253,19 +202,19 @@ public class ColumnRuleService {
     public RuleBundle loadForProfile(Long profileId) {
         Map<Long, LookupRuleRes> lookups = new HashMap<>();
         for (ProfileLookupRule rule : lookupRuleRepository.findByProfile(profileId)) {
-            lookups.put(rule.getColumnMappingId(), toRes(rule));
+            lookups.put(rule.getColumnMappingId(), nullAwareBeanUtils.copy(rule, LookupRuleRes::new));
         }
 
         Map<Long, List<TransformationRes>> transformations = new HashMap<>();
         for (ProfileTransformation step : transformationRepository.findByProfile(profileId)) {
             transformations.computeIfAbsent(step.getColumnMappingId(), key -> new ArrayList<>())
-                    .add(toRes(step));
+                    .add(nullAwareBeanUtils.copy(step, TransformationRes::new));
         }
 
         Map<Long, List<ValidationRuleRes>> validations = new HashMap<>();
         for (ProfileValidationRule rule : validationRuleRepository.findByProfile(profileId)) {
             validations.computeIfAbsent(rule.getColumnMappingId(), key -> new ArrayList<>())
-                    .add(toRes(rule));
+                    .add(nullAwareBeanUtils.copy(rule, ValidationRuleRes::new));
         }
         return new RuleBundle(lookups, transformations, validations);
     }
@@ -292,16 +241,14 @@ public class ColumnRuleService {
         }
     }
 
-    // --- validation -----------------------------------------------------------------------------
-
     private void assertLookupValid(LookupRuleReq lookup, String column) {
         if (lookup == null) {
             throw new BadRequestException(
                     "Mapping for " + column + " looks up its value but has no lookup rule.");
         }
-        if (lookup.getOnMissing() == LookupMissingAction.SKIP_ROW || lookup.getOnMissing() == LookupMissingAction.CREATE_MISSING)
+        if (LookupMissingAction.valueOf(lookup.getOnMissing()) == LookupMissingAction.SKIP_ROW || LookupMissingAction.valueOf(lookup.getOnMissing()) == LookupMissingAction.CREATE_MISSING)
             throw new BadRequestException("This lookup action is not executable yet. Choose fail, default or null.");
-        if (lookup.getResolveVia().queriesDestination()) {
+        if (ResolveVia.valueOf(lookup.getResolveVia()).queriesDestination()) {
             requireValue(lookup.getLookupTable(), column, "a table to look the value up in");
             requireValue(lookup.getMatchColumn(), column, "a column to match the source value against");
             requireValue(lookup.getReturnColumn(), column, "a column to bring back");
@@ -313,15 +260,15 @@ public class ColumnRuleService {
         }
         // Creating the parent is defined against a destination table; through the identity map
         // there is no table to create it in, only a key that some other mapping has not written yet.
-        if (lookup.getResolveVia() == ResolveVia.IDENTITY_MAP
-                && lookup.getOnMissing() == LookupMissingAction.CREATE_MISSING) {
+        if (ResolveVia.valueOf(lookup.getResolveVia()) == ResolveVia.IDENTITY_MAP
+                && LookupMissingAction.valueOf(lookup.getOnMissing()) == LookupMissingAction.CREATE_MISSING) {
             throw new BadRequestException("The lookup on " + column + " cannot create a missing "
                     + lookup.getSourceEntity().trim() + ": through the identity map the parent is "
                     + "written by its own table mapping. Make sure that mapping runs first, or "
                     + "choose what to do when it has not.");
         }
 
-        if (lookup.getOnMissing() == LookupMissingAction.USE_DEFAULT
+        if (LookupMissingAction.valueOf(lookup.getOnMissing()) == LookupMissingAction.USE_DEFAULT
                 && (lookup.getDefaultValue() == null || lookup.getDefaultValue().isBlank())) {
             throw new BadRequestException("Lookup for " + column
                     + " falls back to a default value but none is set.");
@@ -329,7 +276,7 @@ public class ColumnRuleService {
     }
 
     private void assertTransformationValid(TransformationReq step, String column) {
-        TransformationType type = step.getTransformationType();
+        TransformationType type = TransformationType.valueOf(step.getTransformationType());
 
         if (type == TransformationType.CUSTOM_EXPRESSION) {
             requireValue(step.getExpression(), column, "an expression for its custom step");
@@ -352,7 +299,7 @@ public class ColumnRuleService {
     }
 
     private void assertValidationValid(ValidationRuleReq rule, String column) {
-        ValidationRuleType type = rule.getRuleType();
+        ValidationRuleType type = ValidationRuleType.valueOf(rule.getRuleType());
 
         if (type.requiresPattern() && isBlank(rule.getPattern())) {
             throw new BadRequestException("The " + type.getLabel() + " rule on " + column
@@ -400,57 +347,4 @@ public class ColumnRuleService {
         }
     }
 
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
-    }
-
-    private String blankToNull(String value) {
-        return isBlank(value) ? null : value.trim();
-    }
-
-    private <T> List<T> orEmpty(List<T> values) {
-        return values == null ? List.of() : values;
-    }
-
-    // --- mapping to responses --------------------------------------------------------------------
-
-    private LookupRuleRes toRes(ProfileLookupRule rule) {
-        return LookupRuleRes.builder()
-                .id(rule.getId())
-                .resolveVia(rule.getResolveVia())
-                .sourceEntity(rule.getSourceEntity())
-                .lookupSchema(rule.getLookupSchema())
-                .lookupTable(rule.getLookupTable())
-                .matchColumn(rule.getMatchColumn())
-                .returnColumn(rule.getReturnColumn())
-                .onMissing(rule.getOnMissing())
-                .defaultValue(rule.getDefaultValue())
-                .cacheResults(rule.isCacheResults())
-                .build();
-    }
-
-    private TransformationRes toRes(ProfileTransformation step) {
-        return TransformationRes.builder()
-                .id(step.getId())
-                .transformationType(step.getTransformationType())
-                .sequenceOrder(step.getSequenceOrder())
-                .pattern(step.getPattern())
-                .replacement(step.getReplacement())
-                .expression(step.getExpression())
-                .enabled(step.isEnabled())
-                .build();
-    }
-
-    private ValidationRuleRes toRes(ProfileValidationRule rule) {
-        return ValidationRuleRes.builder()
-                .id(rule.getId())
-                .ruleType(rule.getRuleType())
-                .severity(rule.getSeverity())
-                .pattern(rule.getPattern())
-                .minValue(rule.getMinValue())
-                .maxValue(rule.getMaxValue())
-                .message(rule.getMessage())
-                .enabled(rule.isEnabled())
-                .build();
-    }
 }

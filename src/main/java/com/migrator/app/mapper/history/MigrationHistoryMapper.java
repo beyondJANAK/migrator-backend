@@ -5,47 +5,14 @@ import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.dto.res.history.HistoryStatsRes;
 import com.migrator.app.dto.res.history.MigrationHistoryRes;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Migration history across every project the caller may reach (Project_Requirement.md §17).
- *
- * <h3>The access rule, and why it is in the SQL</h3>
- * <p>A permission here is the conjunction the RBAC service already defines: the role grants
- * {@code MIGRATION_HISTORY:VIEW} app-wide, and project membership says where it applies. The
- * endpoint's {@code @RequiresPermission} settles the first half. The second half cannot be an
- * annotation, because this list spans projects and there is no single {@code projectId} to check -
- * so it is a predicate on every query below, exactly as {@code ProjectMapper.pickProjects} does it.
- * {@code isAdmin} is the administrator bypass, resolved by {@code PermissionService} rather
- * than guessed at here.</p>
- *
- * <p>Getting this wrong in the other direction is the real risk: a history list that leaked rows
- * would disclose which databases exist, when they were written to, and by whom. Every query in this
- * file carries the predicate, and the statistics carry it too - a total computed over runs the
- * caller cannot see would leak the same facts in aggregate.</p>
- */
 @Mapper
 public interface MigrationHistoryMapper {
 
-    /**
-     * The filtered history, newest first.
-     *
-     * <p>Every value comes off {@code migration_runs} itself, apart from the project name and the
-     * two user names. The source and destination in particular are the run's own snapshot of them,
-     * not a join to the live connection: a profile can be repointed and a connection deleted, after
-     * which a join would describe somewhere the data never went.</p>
-     *
-     * <p>The two user joins are deliberately not filtered on {@code is_active}. History says who ran
-     * a migration, and that fact does not expire when the account is deactivated.</p>
-     *
-     * <p>{@code mapping_snapshot} is not selected. It is the largest column in the table by a wide
-     * margin and nothing in a list renders it; fetching it per row would make paging through history
-     * cost the size of the profiles rather than the number of runs shown.</p>
-     */
     @Select("""
             select r.id                          as id,
                    r.project_id                  as projectId,
@@ -118,18 +85,6 @@ public interface MigrationHistoryMapper {
             boolean productionOnly, LocalDate fromDate, LocalDate toDate, String searchValue, Page<MigrationHistoryRes> page
     );
 
-    /**
-     * The same set of runs, as one row of totals.
-     *
-     * <p>The filter clauses are repeated verbatim from the query above, and that repetition is
-     * deliberate rather than something to factor out. The alternative - a shared fragment through
-     * a {@code <sql>} include - would mean neither statement can be read on its own, and the
-     * repository conventions here keep every filter visible inside the SQL that uses it. What
-     * matters is that they stay identical, which is why they are written in the same order.</p>
-     *
-     * <p>The averages cover finished runs only. An unfinished run has an elapsed time and not a
-     * duration, and folding one in would drag the mean downward the longer a migration ran.</p>
-     */
     @Select("""
             select count(*)                                                  as runs,
                    count(*) filter (where r.status = 'COMPLETED')             as completed,
@@ -203,13 +158,6 @@ public interface MigrationHistoryMapper {
             Long startedBy, boolean productionOnly, LocalDate fromDate, LocalDate toDate, String searchValue
     );
 
-    /**
-     * The projects that actually appear in the caller's history, for the screen's project filter.
-     *
-     * <p>Not "every project they can reach". A filter listing forty projects of which three have
-     * ever run a migration is a filter that mostly returns nothing, and the empty results look like
-     * a fault rather than an answer.</p>
-     */
     @Select("""
             select distinct p.id as id, p.name as name
             from migration_runs r
@@ -229,20 +177,6 @@ public interface MigrationHistoryMapper {
             """)
     List<DropdownRes> getProjectsWithHistory(Long userId, boolean isAdmin);
 
-    /**
-     * The profiles that actually appear in the caller's history, for the screen's profile filter.
-     *
-     * <p>Narrowed by the chosen project when there is one, so picking a project shortens the profile
-     * list rather than leaving forty entries of which three can match. Same reasoning as the project
-     * filter: a filter that mostly returns nothing reads as a fault rather than as an answer.</p>
-     *
-     * <p>The name comes from the <b>run</b>, not from the profile table, and the most recent run
-     * wins - {@code distinct on} with {@code order by r.id desc} inside the subquery. A profile that
-     * has been renamed should appear under the name it has now, while the runs underneath it keep
-     * saying what they were called at the time. Joining the live profile would also drop any profile
-     * that has since been deleted, and its history is exactly what somebody comes here looking
-     * for.</p>
-     */
     @Select("""
             select * from (
                 select distinct on (r.profile_id)

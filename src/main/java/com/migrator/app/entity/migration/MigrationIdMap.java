@@ -14,25 +14,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * What key the destination gave each migrated entity (docs/RELATIONSHIPS.md §3).
- *
- * <p>Written as rows are inserted: capture whatever key came back, record it against the business
- * key. Any later mapping needing a foreign key to that entity reads it here. <b>Types stop
- * mattering</b>, because the destination key is stored as text with its declared type beside it and
- * cast on write - {@code uuid} to {@code bigserial}, {@code bigint} to {@code uuid}, composite
- * natural key to surrogate, all one mechanism.</p>
- *
- * <p>It is also the idempotency ledger (platform review §19), and that is the more important of its
- * two jobs. Before writing an entity the engine asks whether this business key is already here; if
- * it is, the row was written by an earlier attempt and is skipped. That is what makes a resumed run
- * safe to overlap with what it already did - and it is why the note in RELATIONSHIPS about dropping
- * the map to save space applies only <em>after</em> a run succeeds, never during one.</p>
- *
- * <p>Deliberately not an {@code AuditActiveEntity}. There may be ten million of these per run;
- * four audit columns and a soft-delete flag on each would be forty million values recording that
- * nobody has ever edited a hash. They live and die with their run.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -50,8 +31,7 @@ import lombok.Setter;
 public class MigrationIdMap {
 
     @Id
-    @SequenceGenerator(name = "migration_id_map_seq_gen", sequenceName = "migration_id_map_seq",
-            allocationSize = 100)
+    @SequenceGenerator(name = "migration_id_map_seq_gen", sequenceName = "migration_id_map_seq", allocationSize = 100)
     @GeneratedValue(generator = "migration_id_map_seq_gen", strategy = GenerationType.SEQUENCE)
     private Long id;
 
@@ -62,13 +42,6 @@ public class MigrationIdMap {
     @Column(name = "logical_entity", nullable = false, length = 100)
     private String logicalEntity;
 
-    /**
-     * A hash of the business key tuple, which is what is actually matched on.
-     *
-     * <p>Indexed instead of the text because a business key can be long - several columns joined -
-     * and a fixed-width hash keeps the index small enough to stay in memory over millions of rows.
-     * The text is kept alongside for collisions and for reading the table by hand.</p>
-     */
     @Column(name = "business_key_hash", nullable = false, length = 64)
     private String businessKeyHash;
 

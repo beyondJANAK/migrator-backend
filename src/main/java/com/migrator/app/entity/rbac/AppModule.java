@@ -17,14 +17,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * One screen in the frontend. Named {@code AppModule} rather than {@code Module} to avoid the
- * clash with {@link java.lang.Module}.
- *
- * <p>{@link #code} is the stable contract between backend guards
- * ({@code @RequiresPermission(module = ModuleCode.CONNECTIONS, ...)}) and the frontend's screen/button
- * gating - it must never change once shipped, unlike {@link #name} which is display text.</p>
- */
 @Getter
 @Setter
 @Builder

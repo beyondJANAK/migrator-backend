@@ -1,6 +1,5 @@
 package com.migrator.app.service.excel;
 
-import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
@@ -10,18 +9,20 @@ import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.ExcelUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.excel.SheetHeaderReq;
 import com.migrator.app.dto.res.excel.ExcelSheetRes;
 import com.migrator.app.dto.res.excel.ExcelSourceRes;
 import com.migrator.app.dto.res.excel.SheetPreviewRes;
+import com.migrator.app.entity.account.User;
 import com.migrator.app.entity.excel.ExcelSheet;
 import com.migrator.app.entity.excel.ExcelSource;
 import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.excel.ExcelSheetRepository;
 import com.migrator.app.repo.excel.ExcelSourceRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.migration.source.ExcelSheets;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.migration.source.ExcelSheets;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,26 +34,18 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/**
- * Uploading and inspecting workbooks (Project_Requirement.md §7).
- *
- * <p>The front half of §7's workflow - upload, select sheet, preview - and nothing more. "Select
- * destination table", "column mapping" and "save import profile" are not reimplemented here: a
- * workbook becomes a source kind on an ordinary migration profile, so the mapping wizard, the
- * transformations, the validation and the reuse that already exist apply to it unchanged. That is
- * the platform review's §8 in practice, and it is why this class is as small as it is.</p>
- *
- * <p>The file goes to MinIO and the facts a mapping editor needs - sheet names, column names, row
- * counts - are extracted once, here, and stored. Everything downstream then builds a mapping without
- * touching object storage.</p>
- */
+import static com.migrator.app.core.utils.common.StringUtils.extensionOf;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ExcelImportService {
+
+    private final NullAwareBeanUtils nullAwareBeanUtils;
 
     private static final Set<String> ALLOWED = Set.of("xlsx", "xls");
 
@@ -63,17 +56,8 @@ public class ExcelImportService {
     private final UserRepository userRepository;
     private final MinioService minioService;
     private final WorkbookReader workbookReader;
-    private final AuthenticatedUser authenticatedUser;
     private final String className = this.getClass().getName();
 
-    /**
-     * §7 "Upload Excel" - stores the file, then parses it to learn what is in it.
-     *
-     * <p>Stored first, parsed second, and the parse failure is recorded rather than thrown. A file
-     * that uploaded fine and could not be read is a real state - a corrupt workbook, a {@code .xlsx}
-     * that is really a CSV - and losing the upload because of it means the user cannot even see what
-     * they sent. The row carries the reason and preflight refuses to run against it.</p>
-     */
     @Transactional
     public ExcelSourceRes upload(Long projectId, MultipartFile file) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -130,7 +114,6 @@ public class ExcelImportService {
         return sourceRepository.findByProject(projectId).stream().map(this::toRes).toList();
     }
 
-    /** §7 "Select Sheet" - the workbook with every sheet and its columns. */
     public ExcelSourceRes get(Long projectId, Long sourceId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -140,13 +123,6 @@ public class ExcelImportService {
         return res;
     }
 
-    /**
-     * §7 "Preview Data" - the first rows of one sheet, read exactly as a run would read them.
-     *
-     * <p>Changing {@code headerRow} re-indexes the sheet as a side effect, and that is intended: the
-     * preview is where somebody discovers the header is on row three, and the correction has to
-     * stick or the mapping they build next is against the wrong column names.</p>
-     */
     @Transactional
     public SheetPreviewRes preview(Long projectId, Long sourceId, String sheetName,
                                    SheetHeaderReq req) {
@@ -170,28 +146,14 @@ public class ExcelImportService {
         ExcelUtil.SheetData data =
                 workbookReader.sheet(source, sheet.getSheetName(), sheet.getHeaderRow());
         List<String> columns = usableColumns(data.headers());
-        List<java.util.Map<String, Object>> rows = new ArrayList<>();
+        List<Map<String, Object>> rows = new ArrayList<>();
         for (int index = 0; index < Math.min(req.getRows(), data.rows().size()); index++) {
             rows.add(data.rows().get(index));
         }
 
-        return SheetPreviewRes.builder()
-                .sheetName(sheet.getSheetName())
-                .headerRow(sheet.getHeaderRow())
-                .columns(columns)
-                .rows(rows)
-                .totalRows(data.rows().size())
-                .skippedRows(sheet.getHeaderRow())
-                .build();
+        return new SheetPreviewRes(sheet.getSheetName(), sheet.getHeaderRow(), columns, rows, data.rows().size(), sheet.getHeaderRow());
     }
 
-    /**
-     * Removes an uploaded workbook and its stored file.
-     *
-     * <p>Refused while a profile still reads from it. Deleting it would leave that profile pointing
-     * at nothing, and the failure would surface as a blocked preflight on somebody else's screen
-     * rather than here, where it can be explained.</p>
-     */
     @Transactional
     public Boolean delete(Long projectId, Long sourceId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -214,8 +176,6 @@ public class ExcelImportService {
         }
         return true;
     }
-
-    // --- internals -------------------------------------------------------------------------------
 
     /** Parses the workbook and records one row per sheet. Returns how many it found. */
     private int indexSheets(ExcelSource source, int headerRow) {
@@ -248,14 +208,6 @@ public class ExcelImportService {
         sheetRepository.save(sheet);
     }
 
-    /**
-     * Header cells that can actually name a column.
-     *
-     * <p>Blanks are dropped, because a trailing empty cell is not a column and a mapping against ""
-     * can never resolve. Duplicates are suffixed rather than dropped: two columns both called
-     * "Amount" is common in exported reports, and silently keeping one would lose the other's data
-     * with no indication that anything had happened.</p>
-     */
     private List<String> usableColumns(List<String> headers) {
         List<String> columns = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -284,42 +236,22 @@ public class ExcelImportService {
         return source;
     }
 
-    private String extensionOf(String fileName) {
-        if (fileName == null) {
-            return "";
-        }
-        int dot = fileName.lastIndexOf('.');
-        return dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
-    }
-
     private ExcelSourceRes toRes(ExcelSource source) {
-        return ExcelSourceRes.builder()
-                .id(source.getId())
-                .projectId(source.getProjectId())
-                .fileName(source.getFileName())
-                .sizeBytes(source.getSizeBytes())
-                .extension(source.getExtension())
-                .sheetCount(source.getSheetCount())
-                .parseError(source.getParseError())
-                .uploadedAt(source.getCreatedDate())
-                .uploadedByName(source.getCreatedBy() == null ? null
+        ExcelSourceRes mappedExcelSourceRes = nullAwareBeanUtils.copy(source, ExcelSourceRes::new);
+        mappedExcelSourceRes.setUploadedAt(source.getCreatedDate());
+        mappedExcelSourceRes.setUploadedByName(source.getCreatedBy() == null ? null
                         : userRepository.findInActiveById(source.getCreatedBy())
-                        .map(user -> user.getUsername()).orElse(null))
-                .usedByProfiles(sourceRepository.countProfilesUsing(source.getId()))
-                .build();
+                        .map(User::getUsername).orElse(null));
+        mappedExcelSourceRes.setUsedByProfiles(sourceRepository.countProfilesUsing(source.getId()));
+        return mappedExcelSourceRes;
     }
 
     private ExcelSheetRes toRes(ExcelSheet sheet) {
         List<String> columns = ExcelSheets.columnsOf(sheet);
-        return ExcelSheetRes.builder()
-                .id(sheet.getId())
-                .sheetName(sheet.getSheetName())
-                .sheetIndex(sheet.getSheetIndex())
-                .headerRow(sheet.getHeaderRow())
-                .columns(columns)
-                .rowCount(sheet.getRowCount())
-                .headerMissing(columns.isEmpty())
-                .build();
+        ExcelSheetRes mappedExcelSheetRes = nullAwareBeanUtils.copy(sheet, ExcelSheetRes::new);
+        mappedExcelSheetRes.setColumns(columns);
+        mappedExcelSheetRes.setHeaderMissing(columns.isEmpty());
+        return mappedExcelSheetRes;
     }
 
     private String rootMessage(Throwable error) {

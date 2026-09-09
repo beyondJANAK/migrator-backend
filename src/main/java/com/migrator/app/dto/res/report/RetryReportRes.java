@@ -9,14 +9,6 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * §18 "Retry Report" — what was corrected and retried after the run, and by whom.
- *
- * <p>This is the audit half of slice 9. The failed-record queue shows the current state; this shows
- * how it got there — who changed which values, how many attempts each record took, and what was
- * abandoned rather than fixed. On a migration that is the question asked long afterwards, when the
- * source system is off and the only account of a row's value is the one kept here.</p>
- */
 @Getter
 @Setter
 @Builder
@@ -38,12 +30,6 @@ public class RetryReportRes {
 
     private long discarded;
 
-    /**
-     * Records that took more than one attempt.
-     *
-     * <p>Worth its own number: a queue cleared in one pass and a queue that took four are the same
-     * "resolved" count and very different stories about the mapping.</p>
-     */
     private long neededMultipleAttempts;
 
     /** Who did the work, and how much of it. */

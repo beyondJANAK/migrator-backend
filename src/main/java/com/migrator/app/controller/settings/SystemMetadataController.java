@@ -23,14 +23,6 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-/**
- * What this system calls itself (Project_Requirement.md §18).
- *
- * <p><b>The read is deliberately ungated.</b> The sidebar renders this name and logo on every page,
- * and every report export carries it — so requiring a settings permission to read it would mean
- * anyone who can see any screen also had to be granted the settings module. What is protected is
- * <em>changing</em> it, which is the action with consequences.</p>
- */
 @RestController
 @RequiredArgsConstructor
 @RequestMapping(ApiConstants.Settings.METADATA_URL)

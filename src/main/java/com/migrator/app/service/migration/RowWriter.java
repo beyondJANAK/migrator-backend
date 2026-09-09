@@ -2,31 +2,19 @@ package com.migrator.app.service.migration;
 
 import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
-import com.migrator.app.enums.profile.WriteMode;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
+import com.migrator.app.enums.profile.LookupMissingAction;
 import com.migrator.app.enums.profile.ResolveVia;
+import com.migrator.app.enums.profile.WriteMode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * One source row, all the way to the destination: composed, validated, written, recorded.
- *
- * <p>Extracted from {@link MigrationOrchestrator} when slice 9 arrived, and the extraction is the
- * point rather than tidiness. A retry has to reproduce <em>exactly</em> what the first attempt did -
- * the same transformations, the same validation, the same insert, the same identity-map bookkeeping.
- * Written twice it would be right twice on the day and would drift the first time either side is
- * changed, and the symptom of that drift is a retry that reports success while writing a row the
- * engine would have rejected. There is one copy, and both callers use it.</p>
- *
- * <p>Stateless. Everything that has a lifetime - the prepared insert, the identity map, the lookup
- * caches - is passed in as a session the caller opens and closes, so this class can be a singleton
- * shared by the engine thread and a retry running on a request thread at the same time.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -65,16 +53,6 @@ public class RowWriter {
         }
     }
 
-    /**
-     * Composes and writes one row.
-     *
-     * <p>Never throws for a bad row. Every failure a row can cause - a value that will not transform,
-     * a validation rule it breaks, a foreign key that resolves to nothing, a constraint the
-     * destination rejects it on - comes back as a {@code FAILED} outcome, because a migration that
-     * stopped at the first bad row would be unusable on real data. What it does <em>not</em> catch is
-     * a failure of the table itself; those are the caller's to handle, and they end the table rather
-     * than one row.</p>
-     */
     public Outcome write(Map<String, Object> row, TableMappingRes mapping,
                          List<ColumnMappingRes> columns,
                          DestinationWriter.Session write,
@@ -91,7 +69,6 @@ public class RowWriter {
                 businessKeyHash = identityMapService.hash(keyValues);
                 businessKeyText = identityMapService.text(keyValues);
 
-                // §19 idempotency. An entity already written is not written twice, which is what
                 // makes a resume safe to overlap the batch it was interrupted in - and what stops a
                 // retry from double-inserting a record whose first attempt actually succeeded and
                 // then failed on something afterwards.
@@ -153,17 +130,6 @@ public class RowWriter {
         }
     }
 
-    /**
-     * A foreign key, from whichever of the two mechanisms the rule names.
-     *
-     * <p>Public because the engine's deferred second pass composes rows without going through
-     * {@link #write}, and must resolve foreign keys exactly the same way when it does.</p>
-     *
-     * <p>{@code IDENTITY_MAP} is the one a dry run cannot answer, because it reads keys the run
-     * assigns as it goes. Here it can: the parent table was written first, because the ordering put
-     * it there. On a retry it is answerable for a different reason - the run has finished, so every
-     * key it ever wrote is in the map already.</p>
-     */
     public Object resolveLookup(ColumnMappingRes column, Object sourceValue,
                                 IdentityMapService.Session identityMap,
                                 LookupResolver.Session lookups) {
@@ -179,24 +145,16 @@ public class RowWriter {
         var found = identityMap.find(entity, hash);
         if (found.isPresent()) return found.get();
         var action = column.getLookup().getOnMissing();
-        if (action == com.migrator.app.enums.profile.LookupMissingAction.LEAVE_NULL) return null;
-        if (action == com.migrator.app.enums.profile.LookupMissingAction.USE_DEFAULT) return column.getLookup().getDefaultValue();
+        if (action == LookupMissingAction.LEAVE_NULL) return null;
+        if (action == LookupMissingAction.USE_DEFAULT) return column.getLookup().getDefaultValue();
         return found.orElseThrow(() -> new RowValueException(
                 MigrationErrorCategory.RELATIONSHIP,
                 "No " + entity + " with key \"" + sourceValue + "\" was written by this run.",
                 sourceValue));
     }
 
-    /**
-     * The values of a table's business key, in the order the key declares them.
-     *
-     * <p>The case-insensitive second look matters more than it appears: business keys are typed by a
-     * person into the profile, while column names come back from the catalogue in whatever case the
-     * database stores them. Matching only exactly would turn a capitalisation difference into every
-     * row of the table failing to find its own key.</p>
-     */
     public List<String> businessKeyValues(Map<String, Object> row, String businessKey) {
-        List<String> values = new java.util.ArrayList<>();
+        List<String> values = new ArrayList<>();
         for (String column : businessKey.split(",")) {
             String name = column.strip();
             Object value = row.get(name);
@@ -216,14 +174,6 @@ public class RowWriter {
         return new Outcome(Kind.SKIPPED, values, null, null, null, null);
     }
 
-    /**
-     * Whether a row written by this mapping can be safely deleted again (slice 16).
-     *
-     * <p>Only the insert-only modes. {@code UPDATE} matches a row that already existed, and
-     * {@code UPSERT}'s {@code on conflict do update} returns a key whether it inserted or matched -
-     * so for both of them a recorded key is not evidence that this run created the row, and a
-     * rollback acting on one would destroy data the migration never wrote.</p>
-     */
     private boolean rollbackable(TableMappingRes mapping) {
         WriteMode mode = mapping.getWriteMode();
         return mode != null && !mode.requiresKeyColumns();

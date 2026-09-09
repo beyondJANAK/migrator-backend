@@ -5,39 +5,31 @@ import com.migrator.app.core.constants.GlobalAppConstants;
 import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.DropdownRes;
 import com.migrator.app.core.dto.res.PaginatedRes;
-import com.migrator.app.core.utils.handler.PaginatedResHandler;
-import com.migrator.app.dto.res.environment.EnvironmentPickRes;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.exception.ResourceAlreadyExistsException;
 import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.EntityLookupUtil;
 import com.migrator.app.core.utils.common.AppUtil;
 import com.migrator.app.core.utils.common.LOG;
+import com.migrator.app.core.utils.common.NullAwareBeanUtils;
+import com.migrator.app.core.utils.handler.PaginatedResHandler;
 import com.migrator.app.dto.req.environment.EnvironmentOrderReq;
 import com.migrator.app.dto.req.environment.EnvironmentReq;
+import com.migrator.app.dto.res.environment.EnvironmentPickRes;
 import com.migrator.app.dto.res.environment.EnvironmentRes;
 import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.mapper.environment.EnvironmentMapper;
 import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectMemberRepository;
 import com.migrator.app.repo.project.ProjectRepository;
-import com.migrator.app.service.connection.ConnectionService;
-import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.connection.ConnectionService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
-/**
- * Environment administration inside one project (Project_Requirement.md §3).
- *
- * <p>Every method takes the project id from the URL and validates that the environment really
- * belongs to it. Without that, a caller with access to project A could act on project B's
- * environment simply by pairing A's id in the path with B's id in the body - the {@code
- * @PreAuthorize} guard only ever sees the path.</p>
- */
 @Service
 @RequiredArgsConstructor
 public class EnvironmentService {
@@ -48,8 +40,8 @@ public class EnvironmentService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ConnectionService connectionService;
-    private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
+    private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
     /** Create or update (id null = create). Code is create-only, and unique within the project. */
@@ -68,11 +60,7 @@ public class EnvironmentService {
                         .build()
                 : loadInProject(projectId, req.getId());
 
-        environment.setName(req.getName());
-        environment.setDescription(req.getDescription());
-        if (req.getProduction() != null) {
-            environment.setProduction(req.getProduction());
-        }
+        nullAwareBeanUtils.copyProperties(req, environment, "code");
 
         if (req.getId() == null) {
             assertCodeAvailable(projectId, req.getCode());
@@ -121,23 +109,18 @@ public class EnvironmentService {
      */
     public List<DropdownRes> listAccessibleOptions(Long projectId, Long userId) {
         projectAccess.assertCanAccess(projectId);
-        return environmentMapper.getEnvironments(projectId, userId, seesEveryEnvironment(userId, projectId))
-                .stream()
-                .filter(EnvironmentRes::isEnabled)
-                .map(environment -> DropdownRes.builder()
-                        .id(environment.getId())
-                        .name(environment.getName())
-                        .build())
-                .toList();
+        return environmentMapper.getAccessibleOptions(projectId, userId,
+                seesEveryEnvironment(userId, projectId));
     }
 
     public EnvironmentRes getEnvironmentById(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
-        return toRes(loadInProject(projectId, id));
+        return environmentMapper.getEnvironmentById(id)
+                .filter(result -> result.getProjectId().equals(projectId))
+                .orElseThrow(() -> new ResourceNotFoundException("Environment not found."));
     }
 
-    /** §3 "Enable / Disable Environment" - a reversible operational toggle, not a delete. */
     @Transactional
     public Boolean toggleEnvironment(Long projectId, Long id) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -166,11 +149,6 @@ public class EnvironmentService {
         return true;
     }
 
-    /**
-     * §3 "Change display order". The complete ordering is applied at once so no two environments
-     * can end up claiming the same slot, and every id is checked to belong to this project first -
-     * otherwise the call would be a way to reorder another project's environments.
-     */
     @Transactional
     public Boolean reorderEnvironments(Long projectId, EnvironmentOrderReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -209,19 +187,6 @@ public class EnvironmentService {
             throw new ResourceNotFoundException("Environment not found.");
         }
         return environment;
-    }
-
-    private EnvironmentRes toRes(Environment environment) {
-        return EnvironmentRes.builder()
-                .id(environment.getId())
-                .projectId(environment.getProjectId())
-                .code(environment.getCode())
-                .name(environment.getName())
-                .description(environment.getDescription())
-                .displayOrder(environment.getDisplayOrder())
-                .enabled(environment.isEnabled())
-                .production(environment.isProduction())
-                .build();
     }
 
     /**

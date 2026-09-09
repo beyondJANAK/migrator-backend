@@ -1,5 +1,6 @@
 package com.migrator.app.service.migration;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migrator.app.core.exception.BadRequestException;
@@ -19,51 +20,23 @@ import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.service.access.ProjectAccess;
+import com.migrator.app.service.access.RunAccess;
 import com.migrator.app.service.notification.MigrationNotifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Retrying failed records (Project_Requirement.md §16).
- *
- * <p>A retry is the original attempt run again, not a second implementation of it. It goes through
- * the same {@link RowWriter} the engine uses, against the same profile, resolving foreign keys
- * through the same identity map - so a record that succeeds here is a record the engine would have
- * written, and there is no class of row that migrates correctly one way and incorrectly the other.
- * The only difference is where the source row comes from: the failed record's stored payload rather
- * than a live read, which is what lets a record be fixed after the source system has been switched
- * off.</p>
- *
- * <h3>Dependencies re-queue themselves</h3>
- * <p>A retry runs in two passes. The first is the records asked for. If any of them succeeded, the
- * second pass sweeps up the run's remaining {@code DEPENDENCY} failures - rows that failed only
- * because a row they point at failed - and tries those too.</p>
- *
- * <p>Nothing works out <em>which</em> dependencies were unblocked, and that is deliberate. The
- * question "is this record's parent there now?" has one authoritative answer, the identity map, and
- * the retry consults it anyway on the way through. Inferring the answer beforehand from error text
- * would be a second, worse copy of the same lookup that goes wrong the day an error message is
- * reworded. Trying them and letting the ones still blocked fail again costs a little and cannot be
- * wrong.</p>
- *
- * <h3>Bounded, and synchronous</h3>
- * <p>One request retries at most {@value #MAX_RETRY_PER_REQUEST} records and reports what it did.
- * A queue larger than that is retried a page at a time. This is the honest shape for the work: a
- * retry is a person fixing rows and watching what happens, in the hundreds rather than the millions,
- * and giving it the full background-run machinery - an executor slot, a progress socket, a
- * resumable checkpoint - would be a second engine to keep correct for a case that does not need
- * one.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -74,7 +47,7 @@ public class FailedRecordRetryService {
 
     private final MigrationRunRepository runRepository;
     private final ProjectAccess projectAccess;
-    private final com.migrator.app.service.access.RunAccess runAccess;
+    private final RunAccess runAccess;
     private final MigrationNotifier notifier;
     private final MigrationFailedRecordRepository failedRecordRepository;
     private final MigrationRecordEventRepository eventRepository;
@@ -88,15 +61,7 @@ public class FailedRecordRetryService {
     private final ObjectMapper objectMapper;
     private final ExecutionPlanService executionPlans;
 
-    /**
-     * Retries the given records, or every open failure in the run when {@code recordIds} is empty.
-     *
-     * <p>Refused while the run is still going. The engine holds its own destination writer and
-     * identity-map session on another thread, and a retry writing the same tables underneath it
-     * would race it for both - and could insert a row the engine is moments away from inserting
-     * itself.</p>
-     */
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public RetryOutcomeRes retry(Long projectId, Long runId, List<Long> recordIds) {
         projectAccess.assertCanAccess(projectId);
         MigrationRun run = runAccess.require(projectId, runId);
@@ -114,10 +79,7 @@ public class FailedRecordRetryService {
                     + " records at a time; " + selected.size() + " were selected.");
         }
         if (selected.isEmpty()) {
-            return RetryOutcomeRes.builder()
-                    .attempted(0).resolved(0).stillFailing(0).dependenciesRequeued(0)
-                    .remaining(failedRecordRepository.countRetryable(runId, ""))
-                    .build();
+            return new RetryOutcomeRes(0, 0, 0, 0, failedRecordRepository.countRetryable(runId, ""));
         }
 
         PreflightService.Resolved resolved =
@@ -155,17 +117,6 @@ public class FailedRecordRetryService {
         }
     }
 
-    /**
-     * §21 "Retry Completed" - told to whoever asked for it, on the way out.
-     *
-     * <p>Here rather than in the controller because the outcome is assembled here and this is the
-     * only path that produces one. It returns its argument so the two exits above stay single
-     * expressions: a retry that notified is still just a retry that returned.</p>
-     *
-     * <p>Skipped when nothing was attempted. The early return above covers the "no records
-     * selected" case, so reaching this always means work happened - but the guard stays, because a
-     * notification saying a retry resolved nought of nought is the definition of noise.</p>
-     */
     private RetryOutcomeRes notified(MigrationRun run, RetryOutcomeRes outcome) {
         if (outcome.getAttempted() > 0) {
             notifier.retryCompleted(projectAccess.userId(), run.getProjectId(), run.getId(),
@@ -174,8 +125,6 @@ public class FailedRecordRetryService {
         return outcome;
     }
 
-    // --- one pass over a set of records -----------------------------------------------------------
-
     private record Pass(int resolved, int stillFailing) {
 
         int attempted() {
@@ -183,13 +132,6 @@ public class FailedRecordRetryService {
         }
     }
 
-    /**
-     * Runs a set of records, grouped by the table pairing they belong to.
-     *
-     * <p>Grouped because a {@link DestinationWriter.Session} is a prepared insert for one table.
-     * The repository hands them back already ordered by table for this reason, so the grouping here
-     * is a walk rather than a sort.</p>
-     */
     private Pass runPass(List<MigrationFailedRecord> records, Context context) {
         Map<Long, List<MigrationFailedRecord>> byTable = new LinkedHashMap<>();
         for (MigrationFailedRecord record : records) {
@@ -320,22 +262,14 @@ public class FailedRecordRetryService {
 
     private RetryOutcomeRes outcome(Long runId, Pass first, Pass second, int dependantsTried,
                                     int dependenciesRequeued) {
-        return RetryOutcomeRes.builder()
-                .attempted(first.attempted() + dependantsTried)
-                .resolved(first.resolved() + second.resolved())
-                .stillFailing(first.stillFailing() + second.stillFailing())
-                .dependenciesRequeued(dependenciesRequeued)
-                .remaining(failedRecordRepository.countRetryable(runId, ""))
-                .build();
+        return new RetryOutcomeRes(
+                first.attempted() + dependantsTried,
+                first.resolved() + second.resolved(),
+                first.stillFailing() + second.stillFailing(),
+                dependenciesRequeued,
+                failedRecordRepository.countRetryable(runId, ""));
     }
 
-    /**
-     * The corrected payload if there is one, the original otherwise.
-     *
-     * <p>The whole of a correction is here: nothing else in the retry knows or cares whether a
-     * person has been at the row. That is what keeps the guarantee simple - the mapping runs over
-     * whatever the source row says, and correcting it only changes what it says.</p>
-     */
     private Map<String, Object> payloadOf(MigrationFailedRecord record) {
         String json = record.getCorrectedPayload() != null
                 ? record.getCorrectedPayload() : record.getSourcePayload();
@@ -345,7 +279,7 @@ public class FailedRecordRetryService {
         try {
             return objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {
             });
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (JsonProcessingException e) {
             log.warn("Failed record {} has an unreadable payload: {}", record.getId(),
                     e.getMessage());
             return null;
@@ -363,13 +297,6 @@ public class FailedRecordRetryService {
         return run;
     }
 
-    /**
-     * The sessions a retry holds open across its two passes.
-     *
-     * <p>One identity map and one lookup cache for the whole retry, not one per pass: the second
-     * pass exists precisely to see keys the first pass wrote, and a fresh session would re-read them
-     * from the database row by row having just been told about them.</p>
-     */
     private final class Context implements AutoCloseable {
 
         private final MigrationRun run;
@@ -391,20 +318,11 @@ public class FailedRecordRetryService {
                     .orElse(null);
         }
 
-        /**
-         * A table's first-pass columns.
-         *
-         * <p>Deferred columns are left out for the same reason the engine leaves them out: they are
-         * written null now and filled once every row exists. A retry writes one row into a
-         * destination whose other rows are long since written, so its deferred columns stay null -
-         * which is a real limitation, and is why {@code RELATIONSHIPS.md} recommends deferring only
-         * where a cycle forces it.</p>
-         */
         private List<ColumnMappingRes> columns(TableMappingRes mapping) {
             return resolved.columnsByTable().getOrDefault(mapping.getId(), List.of()).stream()
                     .filter(ColumnMappingRes::isIncluded)
                     .filter(column -> column.getResolvePhase() != ResolvePhase.DEFERRED)
-                    .sorted(java.util.Comparator.comparingInt(ColumnMappingRes::getOrdinalPosition))
+                    .sorted(Comparator.comparingInt(ColumnMappingRes::getOrdinalPosition))
                     .toList();
         }
 

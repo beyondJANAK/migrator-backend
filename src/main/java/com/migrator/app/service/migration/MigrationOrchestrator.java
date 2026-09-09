@@ -1,5 +1,6 @@
 package com.migrator.app.service.migration;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.profile.ColumnMappingRes;
@@ -16,10 +17,9 @@ import com.migrator.app.enums.profile.ResolvePhase;
 import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationRunRepository;
 import com.migrator.app.repo.migration.MigrationRunTableRepository;
-import com.migrator.app.repo.profile.MigrationProfileRepository;
-import com.migrator.app.service.notification.MigrationNotifier;
 import com.migrator.app.service.migration.source.SourceReader;
 import com.migrator.app.service.migration.source.SourceReaders;
+import com.migrator.app.service.notification.MigrationNotifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -28,42 +28,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * The engine (Project_Requirement.md §15).
- *
- * <p>Runs on the bounded {@code migrationExecutor}, so a fixed number of migrations are in flight at
- * once and the rest wait in its queue - an in-process job queue, which is all the MVP needs and one
- * fewer moving part than a broker.</p>
- *
- * <h3>The loop</h3>
- * <p>Tables in the order the destination's foreign keys demand, parents first. Within a table,
- * batches read by keyset. Within a batch, each row composed, validated and written individually so
- * one bad row is a failed record rather than nine hundred and ninety-nine lost good ones. After each
- * batch: counts and the checkpoint committed together, progress published, and the pause and cancel
- * flags checked. Then, once every table is written, the deferred second pass fills the columns that
- * were left null so a cycle could be written at all.</p>
- *
- * <h3>Stopping</h3>
- * <p>Pause and cancel are requests, not interrupts. They are honoured at a batch boundary, because
- * a run torn down mid-batch would leave rows the checkpoint does not know about - and the next
- * attempt would either duplicate them or skip them. The checkpoint is a row, not a parked thread, so
- * a paused run survives an application restart.</p>
- *
- * <h3>What it does not do</h3>
- * <p>The platform review's §38 asks for atomicity per <i>logical source record</i> - one customer,
- * its address and its phone committing together. That is not achievable in a table-at-a-time engine,
- * and table-at-a-time is what foreign-key ordering requires: parents are written before children, so
- * the fragments of one source record are necessarily written in different passes, minutes apart. The
- * guarantee here is one level down and is the one that can actually be kept: <b>each row is atomic,
- * and a batch commits together</b>. The divergence is recorded in {@code docs/PLATFORM_REVIEW.md}
- * rather than left as a claim this class does not honour.</p>
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -75,7 +46,6 @@ public class MigrationOrchestrator {
     private final MigrationRunRepository runRepository;
     private final MigrationRunTableRepository runTableRepository;
     private final MigrationFailedRecordRepository failedRecordRepository;
-    private final MigrationProfileRepository profileRepository;
     private final PreflightService preflightService;
     private final SourceReaders readers;
     private final DestinationWriter writer;
@@ -89,13 +59,6 @@ public class MigrationOrchestrator {
     private final ObjectMapper objectMapper;
     private final ExecutionPlanService executionPlans;
 
-    /**
-     * Executes one run, start to finish.
-     *
-     * <p>{@code @Async} on the migration executor: the HTTP request that started this returned long
-     * ago. Nothing here throws to a caller, because there is no caller - every failure ends up on
-     * the run row, which is the only thing anyone can look at afterwards.</p>
-     */
     @Async("migrationExecutor")
     public void execute(Long runId) {
         if (runRepository.claim(runId) != 1) return;
@@ -113,8 +76,6 @@ public class MigrationOrchestrator {
             progressPublisher.forget(runId);
         }
     }
-
-    // --- the run ---------------------------------------------------------------------------------
 
     private void runTables(MigrationRun run) {
         // The engine variant: there is no request on this thread, so the caller-reachability check
@@ -146,7 +107,7 @@ public class MigrationOrchestrator {
         run.setTotalRows(runTables.stream().mapToLong(MigrationRunTable::getEstimatedRows).sum());
         runRepository.recordStart(run.getId(), run.getStartedAt(), run.getTotalRows());
         progressPublisher.publishNow(run, null);
-        // §21 "Migration Started". After the row is saved, so the notification can never describe a
+
         // run that does not exist yet - and it is the run's own columns being quoted.
         notifier.started(run);
 
@@ -179,7 +140,7 @@ public class MigrationOrchestrator {
         }
 
         if (!stopRequested(run)) {
-            // §4 - the second pass, after every row exists. Only now can a self-reference or a
+
             // mutual reference be filled, which is the whole reason a column may be deferred.
             for (MigrationRunTable runTable : runTables) {
                 if (stopRequested(run) || runTable.isDeferredDone()) {
@@ -194,14 +155,6 @@ public class MigrationOrchestrator {
         settle(run);
     }
 
-    /**
-     * One table pairing, batch by batch.
-     *
-     * <p>Everything that can go wrong with a row is caught here and turned into a failed record. A
-     * migration that stopped at the first bad row would be unusable on real data, where a handful of
-     * rows in a million are always wrong - and §16 exists precisely so those can be fixed and
-     * retried afterwards rather than blocking everything behind them.</p>
-     */
     private void migrateTable(MigrationRun run, MigrationRunTable runTable, TableMappingRes mapping,
                               PreflightService.Resolved resolved,
                               IdentityMapService.Session identityMap,
@@ -354,13 +307,6 @@ public class MigrationOrchestrator {
         };
     }
 
-    /**
-     * §4 - the second pass over one table, filling the columns that were deferred.
-     *
-     * <p>Re-reads the source, because the values being written come from source rows the first pass
-     * has already gone past. Each row's destination key is found through the identity map, which is
-     * the only thing that still connects the two sides once the keys have diverged.</p>
-     */
     private void fillDeferred(MigrationRun run, MigrationRunTable runTable, TableMappingRes mapping,
                               PreflightService.Resolved resolved,
                               IdentityMapService.Session identityMap) {
@@ -439,14 +385,6 @@ public class MigrationOrchestrator {
         runTableRepository.save(runTable);
     }
 
-    // --- run bookkeeping ---------------------------------------------------------------------------
-
-    /**
-     * The run's tables, created on a first attempt and re-read on a resume.
-     *
-     * <p>Re-read rather than recreated, because their {@code lastKey} is the checkpoint. Throwing
-     * them away and starting again is exactly what a resume must not do.</p>
-     */
     private List<MigrationRunTable> prepareTables(MigrationRun run,
                                                   PreflightService.Resolved resolved,
                                                   List<TableMappingRes> ordered) {
@@ -533,7 +471,7 @@ public class MigrationOrchestrator {
         runRepository.updateStatus(run.getId(), run.getStatus().name(), run.getFinishedAt(),
                 run.getCurrentTable(), run.getErrorMessage());
         progressPublisher.publishNow(run, null);
-        // §21 "Migration Completed" / "Migration Failed". Here rather than in settle() and fail()
+
         // separately, because this is the one line every terminal state already funnels through - a
         // second call site is a second place for a future status to be forgotten. The notifier
         // decides which of them is worth saying anything about; paused and cancelled are not.
@@ -542,15 +480,13 @@ public class MigrationOrchestrator {
         }
     }
 
-    // --- helpers -------------------------------------------------------------------------------------
-
     private List<TableMappingRes> inRunOrder(PreflightService.Resolved resolved) {
         if (resolved.tableOrder().isEmpty()) {
             return resolved.includedTables();
         }
         List<String> order = resolved.tableOrder();
         return resolved.includedTables().stream()
-                .sorted(java.util.Comparator.comparingInt(table -> {
+                .sorted(Comparator.comparingInt(table -> {
                     int position = order.indexOf(
                             table.getDestinationTable().toLowerCase(Locale.ROOT));
                     return position < 0 ? order.size() : position;
@@ -562,7 +498,7 @@ public class MigrationOrchestrator {
                                                    TableMappingRes mapping) {
         return resolved.columnsByTable().getOrDefault(mapping.getId(), List.of()).stream()
                 .filter(ColumnMappingRes::isIncluded)
-                .sorted(java.util.Comparator.comparingInt(ColumnMappingRes::getOrdinalPosition))
+                .sorted(Comparator.comparingInt(ColumnMappingRes::getOrdinalPosition))
                 .toList();
     }
 
@@ -573,13 +509,6 @@ public class MigrationOrchestrator {
                 .orElseThrow();
     }
 
-    /**
-     * §16 - everything needed to understand and retry the record without the source database.
-     *
-     * <p>Which matters more than it sounds: a migration is often the last thing that happens before
-     * a source system is switched off, and a failed record that can only be explained by going back
-     * to it is one that can never be explained.</p>
-     */
     private MigrationFailedRecord failedRecord(MigrationRun run, MigrationRunTable runTable,
                                                TableMappingRes mapping, Map<String, Object> row,
                                                String sourceReference, RowWriter.Outcome outcome) {
@@ -606,7 +535,7 @@ public class MigrationOrchestrator {
     private String toJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
-        } catch (RuntimeException | com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (RuntimeException | JsonProcessingException e) {
             // A row that will not serialise must not stop a migration, and the failed record is
             // still worth having without it.
             return null;
