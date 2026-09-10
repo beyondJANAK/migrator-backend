@@ -11,6 +11,7 @@ import com.migrator.app.dto.req.migration.DryRunReq;
 import com.migrator.app.dto.req.migration.MappingPreviewReq;
 import com.migrator.app.dto.req.migration.RunFilterReq;
 import com.migrator.app.dto.req.migration.StartRunReq;
+import com.migrator.app.dto.req.migration.RejectRunReq;
 import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.service.migration.DryRunService;
@@ -58,6 +59,22 @@ public class MigrationController extends BaseController {
                         Message.SUCCESS, "Run approved"));
     }
 
+    @PostMapping("/runs/{runId}/withdraw")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
+    public ResponseEntity<GlobalApiRes<?>> withdraw(@PathVariable Long projectId, @PathVariable Long runId) {
+        return ResponseEntity.ok(successResponse(runService.withdrawApproval(projectId, runId),
+                Message.SUCCESS, "Approval request withdrawn"));
+    }
+
+    @PostMapping("/runs/{runId}/reject")
+    @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> reject(@PathVariable Long projectId, @PathVariable Long runId, @Valid @RequestBody GlobalApiReq<RejectRunReq> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        runService.rejectRun(projectId, runId, request.getData().getReason()),
+                        Message.SUCCESS, "Run rejected"));
+    }
+
     @PostMapping(ApiConstants.Migration.DRY_RUN)
     @RequiresPermission(module = ModuleCode.MIGRATIONS, action = PermissionAction.CREATE)
     public ResponseEntity<GlobalApiRes<?>> dryRun(@PathVariable Long projectId, @PathVariable Long profileId, @Valid @RequestBody GlobalApiReq<DryRunReq> request) {
@@ -73,7 +90,7 @@ public class MigrationController extends BaseController {
         return ResponseEntity.ok(
                 successResponse(
                         runService.startRun(projectId, profileId, request.getData()),
-                        Message.SUCCESS, "Migration started"));
+                        Message.SUCCESS, "Run requested"));
     }
 
     @PostMapping(ApiConstants.Migration.RUNS + GlobalApiConstants.Generic.PAGE)

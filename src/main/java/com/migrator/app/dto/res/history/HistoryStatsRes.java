@@ -21,6 +21,8 @@ public class HistoryStatsRes {
 
     private long cancelled;
 
+    private long rejected;
+
     /** Still going, or paused mid-way. Excluded from the averages below for the same reason. */
     private long active;
 

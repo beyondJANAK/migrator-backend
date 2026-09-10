@@ -8,9 +8,23 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface MigrationRunMapper {
+
+    @Select("""
+            select r.*, u.username as startedByName, a.username as approvedByName,
+                   rejected.username as rejectedByName, rollback_user.username as rolledBackByName
+            from migration_runs r
+            left join users u on u.id = r.created_by
+            left join users a on a.id = r.approved_by
+            left join users rejected on rejected.id = r.rejected_by
+            left join users rollback_user on rollback_user.id = r.rolled_back_by
+            where r.id = #{runId} and r.project_id = #{projectId} and r.is_active = true
+            """)
+    Optional<MigrationRunRes> getRun(Long projectId, Long runId);
+
 
     @Select("""
             select r.id                    as id,
@@ -38,7 +52,7 @@ public interface MigrationRunMapper {
             left join users u on u.id = r.created_by
             where r.project_id = #{projectId}
               and r.is_active = true
-              and (#{status} = '' or r.status = #{status})
+              and (coalesce(#{status}, '') = '' or r.status = #{status})
               and (cast(#{profileId, jdbcType=BIGINT} as bigint) is null
                    or r.profile_id = #{profileId, jdbcType=BIGINT})
               and (#{searchValue} = '' or r.profile_name ilike '%' || #{searchValue} || '%')

@@ -31,6 +31,7 @@ public interface AuditMapper {
                       from jsonb_object_keys(coalesce(a.changed_fields, '{}'::jsonb)) as k)
                                                        as changedFields
             from audit_logs a
+            left join users u on a.action_by = cast(u.id as text)
             where (#{tableName} = '' or a.table_name = #{tableName})
               and (#{action} = '' or a.action = #{action})
               and (#{actionBy} = '' or a.action_by = #{actionBy})

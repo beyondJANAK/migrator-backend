@@ -1,6 +1,7 @@
 package com.migrator.app.service.migration;
 
 import com.migrator.app.dto.res.profile.TransformationRes;
+import com.migrator.app.core.utils.common.MaskingUtils;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.enums.profile.TransformationType;
 import org.springframework.expression.EvaluationContext;
@@ -72,6 +73,11 @@ public class RowTransformer {
         String text = asText(value);
 
         return switch (type) {
+            case REDACT -> "[REDACTED]";
+            case HASH -> MaskingUtils.hash(value);
+            case NULLIFY -> null;
+            case FAKE_NAME -> MaskingUtils.fakeName(value);
+            case FAKE_EMAIL -> MaskingUtils.fakeEmail(value);
             case TRIM -> text.strip();
             case UPPERCASE -> text.toUpperCase(Locale.ROOT);
             case LOWERCASE -> text.toLowerCase(Locale.ROOT);

@@ -1,10 +1,14 @@
 package com.migrator.app.enums.migration;
 
+import lombok.Getter;
+
+@Getter
 public enum MigrationStatus {
 
     /** Accepted, waiting for an execution slot. The executor's queue is what it is waiting in. */
     PENDING("Queued", false),
     AWAITING_APPROVAL("Awaiting approval", false),
+    REJECTED("Rejected", true),
 
     RUNNING("Running", false),
 
@@ -28,20 +32,15 @@ public enum MigrationStatus {
     FAILED("Failed", true);
 
     private final String label;
+    /**
+     * -- GETTER --
+     * True when nothing further will happen to this run on its own.
+     */
     private final boolean terminal;
 
     MigrationStatus(String label, boolean terminal) {
         this.label = label;
         this.terminal = terminal;
-    }
-
-    public String getLabel() {
-        return label;
-    }
-
-    /** True when nothing further will happen to this run on its own. */
-    public boolean isTerminal() {
-        return terminal;
     }
 
     /** True while the run holds an execution slot. */

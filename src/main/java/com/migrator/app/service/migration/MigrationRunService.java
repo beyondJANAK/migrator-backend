@@ -160,6 +160,38 @@ public class MigrationRunService {
     }
 
     @Transactional
+    public MigrationStatus withdrawApproval(Long projectId, Long runId) {
+        MigrationRun run = runAccess.require(projectId, runId);
+        runAccess.lock(run);
+        if (run.getStatus() != MigrationStatus.AWAITING_APPROVAL
+                || !Objects.equals(run.getCreatedBy(), authenticatedUser.getId()))
+            throw new BadRequestException("Only the requester can withdraw a pending approval request.");
+        run.setStatus(MigrationStatus.CANCELLED);
+        run.setFinishedAt(LocalDateTime.now());
+        runRepository.save(run);
+        return run.getStatus();
+    }
+
+    @Transactional
+    public MigrationStatus rejectRun(Long projectId, Long runId, String reason) {
+        MigrationRun run = runAccess.require(projectId, runId);
+        runAccess.lock(run);
+        if (run.getStatus() != MigrationStatus.AWAITING_APPROVAL)
+            throw new BadRequestException("This run is not awaiting approval.");
+        if (Objects.equals(run.getCreatedBy(), authenticatedUser.getId()))
+            throw new BadRequestException("Cancel your request instead of rejecting it.");
+        if (reason == null || reason.isBlank() || reason.length() > 1000)
+            throw new BadRequestException("Give a rejection reason of 1–1000 characters.");
+        run.setRejectedBy(authenticatedUser.getId());
+        run.setRejectedAt(LocalDateTime.now());
+        run.setRejectionReason(reason.strip());
+        run.setFinishedAt(run.getRejectedAt());
+        run.setStatus(MigrationStatus.REJECTED);
+        runRepository.save(run);
+        return run.getStatus();
+    }
+
+    @Transactional
     public MigrationStatus pauseRun(Long projectId, Long runId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
@@ -232,7 +264,9 @@ public class MigrationRunService {
 
     /** One run with its per-table progress and a summary of what failed. */
     public MigrationRunRes getRun(Long projectId, Long runId) {
-        return nullAwareBeanUtils.copy(requireRun(projectId, runId), MigrationRunRes::new);
+        requireRun(projectId, runId);
+        return runMapper.getRun(projectId, runId)
+                .orElseThrow(() -> new BadRequestException("Run unavailable."));
     }
 
     public List<RunTableRes> getRunTables(Long projectId, Long runId) {

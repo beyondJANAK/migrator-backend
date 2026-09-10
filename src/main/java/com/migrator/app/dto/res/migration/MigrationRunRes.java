@@ -51,6 +51,17 @@ public class MigrationRunRes {
 
     private boolean destinationProduction;
 
+    private Long createdBy;
+    private LocalDateTime createdDate;
+    private String approvedByName;
+    private Long rejectedBy;
+    private String rejectedByName;
+    private LocalDateTime rejectedAt;
+    private String rejectionReason;
+    private String sourceConnectionName;
+    private String destinationConnectionName;
+    private String destinationEnvironmentName;
+
     private Long approvedBy;
 
     private LocalDateTime approvedAt;

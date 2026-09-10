@@ -43,6 +43,8 @@ public class MigrationHistoryRes {
 
     private boolean destinationProduction;
 
+    private LocalDateTime requestedAt;
+
     private LocalDateTime startedAt;
 
     private LocalDateTime finishedAt;

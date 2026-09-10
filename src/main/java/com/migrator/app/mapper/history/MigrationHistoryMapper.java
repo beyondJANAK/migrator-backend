@@ -27,6 +27,7 @@ public interface MigrationHistoryMapper {
                    r.destination_connection_name as destinationConnectionName,
                    r.destination_environment_name as destinationEnvironmentName,
                    r.destination_production      as destinationProduction,
+                   r.created_date                as requestedAt,
                    r.started_at                  as startedAt,
                    r.finished_at                 as finishedAt,
                    case when r.started_at is null or r.finished_at is null then null
@@ -67,13 +68,13 @@ public interface MigrationHistoryMapper {
                    or r.project_id = #{projectId, jdbcType=BIGINT})
               and (cast(#{profileId, jdbcType=BIGINT} as bigint) is null
                    or r.profile_id = #{profileId, jdbcType=BIGINT})
-              and (#{status} = '' or r.status = #{status})
-              and (#{triggerKind} = '' or r.trigger_kind = #{triggerKind})
+              and (coalesce(#{status}, '') = '' or r.status = #{status})
+              and (coalesce(#{triggerKind}, '') = '' or r.trigger_kind = #{triggerKind})
               and (cast(#{startedBy, jdbcType=BIGINT} as bigint) is null
                    or r.created_by = #{startedBy, jdbcType=BIGINT})
               and (#{productionOnly} = false or r.destination_production = true)
-              and (cast(#{fromDate} as date) is null or r.started_at >= #{fromDate})
-              and (cast(#{toDate} as date) is null or r.started_at < #{toDate})
+              and (cast(#{fromDate} as date) is null or coalesce(r.started_at, r.created_date) >= #{fromDate})
+              and (cast(#{toDate} as date) is null or coalesce(r.started_at, r.created_date) < #{toDate})
               and (#{searchValue} = ''
                    or r.profile_name ilike '%' || #{searchValue} || '%'
                    or r.source_connection_name ilike '%' || #{searchValue} || '%'
@@ -90,8 +91,9 @@ public interface MigrationHistoryMapper {
                    count(*) filter (where r.status = 'COMPLETED')             as completed,
                    count(*) filter (where r.status = 'FAILED')                as failed,
                    count(*) filter (where r.status = 'CANCELLED')             as cancelled,
+                   count(*) filter (where r.status = 'REJECTED')              as rejected,
                    count(*) filter (where r.status in ('PENDING', 'RUNNING', 'PAUSING',
-                                                       'PAUSED', 'CANCELLING')) as active,
+                                                       'PAUSED', 'CANCELLING', 'AWAITING_APPROVAL')) as active,
                    coalesce(sum(rt.total), 0)                                 as tables,
                    coalesce(sum(rt.completed), 0)                             as tablesCompleted,
                    coalesce(sum(rt.failed), 0)                                as tablesFailed,
@@ -141,13 +143,13 @@ public interface MigrationHistoryMapper {
                    or r.project_id = #{projectId, jdbcType=BIGINT})
               and (cast(#{profileId, jdbcType=BIGINT} as bigint) is null
                    or r.profile_id = #{profileId, jdbcType=BIGINT})
-              and (#{status} = '' or r.status = #{status})
-              and (#{triggerKind} = '' or r.trigger_kind = #{triggerKind})
+              and (coalesce(#{status}, '') = '' or r.status = #{status})
+              and (coalesce(#{triggerKind}, '') = '' or r.trigger_kind = #{triggerKind})
               and (cast(#{startedBy, jdbcType=BIGINT} as bigint) is null
                    or r.created_by = #{startedBy, jdbcType=BIGINT})
               and (#{productionOnly} = false or r.destination_production = true)
-              and (cast(#{fromDate} as date) is null or r.started_at >= #{fromDate})
-              and (cast(#{toDate} as date) is null or r.started_at < #{toDate})
+              and (cast(#{fromDate} as date) is null or coalesce(r.started_at, r.created_date) >= #{fromDate})
+              and (cast(#{toDate} as date) is null or coalesce(r.started_at, r.created_date) < #{toDate})
               and (#{searchValue} = ''
                    or r.profile_name ilike '%' || #{searchValue} || '%'
                    or r.source_connection_name ilike '%' || #{searchValue} || '%'
@@ -187,6 +189,7 @@ public interface MigrationHistoryMapper {
                 where r.is_active = true
                   and p.is_active = true
                   and (#{isAdmin} = true
+                       or p.created_by = #{userId}
                        or exists (select 1 from project_members pm
                                    where pm.user_id = #{userId} and pm.project_id = r.project_id
                                      and pm.is_active = true))

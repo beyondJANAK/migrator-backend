@@ -1,5 +1,8 @@
 package com.migrator.app.enums.profile;
 
+import lombok.Getter;
+
+@Getter
 public enum TransformationType {
 
     /** Remove leading and trailing whitespace. No arguments. */
@@ -38,23 +41,26 @@ public enum TransformationType {
 
     FORMAT("Format", 1),
 
-    CUSTOM_EXPRESSION("Custom expression", 0);
+    CUSTOM_EXPRESSION("Custom expression", 0),
+
+    REDACT("Redact", 0),
+    HASH("SHA-256 hash", 0),
+    NULLIFY("Set to null", 0),
+    FAKE_NAME("Synthetic name", 0),
+    FAKE_EMAIL("Synthetic email", 0);
 
     private final String label;
+    /**
+     * -- GETTER --
+     * How many of
+     *  /
+     *  this step reads.
+     */
     private final int argumentCount;
 
     TransformationType(String label, int argumentCount) {
         this.label = label;
         this.argumentCount = argumentCount;
-    }
-
-    public String getLabel() {
-        return label;
-    }
-
-    /** How many of {@code pattern} / {@code replacement} this step reads. */
-    public int getArgumentCount() {
-        return argumentCount;
     }
 
     /** True when {@code pattern} must be present - the step has nothing to do without it. */

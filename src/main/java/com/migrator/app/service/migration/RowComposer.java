@@ -77,7 +77,10 @@ public class RowComposer {
             if (mapping.isBlankAsNull() && value instanceof String text && text.isBlank()) {
                 value = null;
             }
-            if (value == null && mapping.getDefaultValue() != null) {
+            // An explicit NULLIFY step must not restore data through the column default.
+            if (value == null && mapping.getDefaultValue() != null
+                    && (mapping.getTransformations() == null || mapping.getTransformations().stream()
+                    .noneMatch(step -> step.isEnabled() && step.getTransformationType() == TransformationType.NULLIFY))) {
                 value = mapping.getDefaultValue();
             }
             return new ComposedValue(mapping.getDestinationColumn(), before, value, null, null);
