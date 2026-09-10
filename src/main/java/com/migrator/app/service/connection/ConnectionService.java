@@ -42,6 +42,7 @@ public class ConnectionService {
     private final DbConnectionRepository dbConnectionRepository;
     private final ProjectAccess projectAccess;
     private final ConnectionMapper connectionMapper;
+    private final ConnectionCheckService connectionChecks;
     private final EnvironmentRepository environmentRepository;
     private final ProjectRepository projectRepository;
     private final CredentialEncryptionUtil credentialEncryptionUtil;
@@ -158,16 +159,19 @@ public class ConnectionService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
 
+        DbConnection saved = req.getId() == null ? null : loadInProject(projectId, req.getId());
         String password = req.getPassword();
         if ((password == null || password.isBlank()) && req.getId() != null) {
-            password = credentialEncryptionUtil.decrypt(loadInProject(projectId, req.getId()).getPasswordEncrypted());
+            password = credentialEncryptionUtil.decrypt(saved.getPasswordEncrypted());
         }
         if (password == null || password.isBlank()) {
             throw new BadRequestException("A password is required to test the connection.");
         }
 
-        return dynamicDataSourceService.test(req.getHost(), req.getPort(), req.getDatabaseName(),
+        ConnectionTestRes result = dynamicDataSourceService.test(req.getHost(), req.getPort(), req.getDatabaseName(),
                 req.getUsername(), password, req.isSslEnabled());
+        if (saved != null) connectionChecks.record(saved.getId(), result, "FORM_TEST", authenticatedUser.getId());
+        return result;
     }
 
     /** Tables in the connected database - the input to table mapping in slice 5. */

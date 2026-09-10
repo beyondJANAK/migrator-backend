@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -43,7 +44,7 @@ public class DynamicDataSourceService {
      * for a connection failure: "unreachable" is the answer, not an error.
      */
     public ConnectionTestRes test(String host, int port, String database, String username, String password, boolean ssl) {
-        long startedAt = System.currentTimeMillis();
+        long startedAt = System.nanoTime();
         Properties properties = new Properties();
         properties.setProperty("user", username);
         properties.setProperty("password", password == null ? "" : password);
@@ -56,14 +57,16 @@ public class DynamicDataSourceService {
         }
 
         try (Connection connection = DriverManager.getConnection(jdbcUrl(host, port, database), properties)) {
+            if (!connection.isValid(TEST_LOGIN_TIMEOUT_SECONDS))
+                return new ConnectionTestRes(false, "Connection validation failed.", TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
             String version = connection.getMetaData().getDatabaseProductName() + " "
                     + connection.getMetaData().getDatabaseProductVersion();
-            return new ConnectionTestRes(true, version, System.currentTimeMillis() - startedAt);
+            return new ConnectionTestRes(true, version, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
         } catch (SQLException e) {
             // The driver's own message is the useful part ("password authentication failed",
             // "database does not exist"); it names no credential, so it is safe to hand back.
             log.info("Connection test to {}:{}/{} failed: {}", host, port, database, e.getMessage());
-            return new ConnectionTestRes(false, e.getMessage(), System.currentTimeMillis() - startedAt);
+            return new ConnectionTestRes(false, e.getMessage(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt));
         }
     }
 
