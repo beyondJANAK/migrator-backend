@@ -34,9 +34,16 @@ com.migrator.app/
 ├── entity/        <feature>/  - JPA entities
 ├── repo/          <feature>/  - Spring Data repositories
 ├── mapper/        <feature>/  - MyBatis @Mapper interfaces (list/search SQL)
-├── enums/         <feature>/
-└── seed/          startup seeders
+└── enums/         <feature>/
 ```
+
+Reference data (the module catalogue, the `ADMINISTRATOR` role and its grants) is **not** seeded
+from code. It lives in `src/main/resources/db/migration/V7__rbac_seed.sql` and is applied by Flyway,
+like every other schema change.
+
+**The first administrator is created by hand**, on each installation - no migration and no startup
+code creates a user. A fresh database therefore has the role and its permissions but nobody holding
+them, and nobody can sign in until a user row and its `user_roles` assignment are inserted manually.
 
 Every request carries a `URN` header (a trace id) and a `deviceId`; `AuthInterceptor` requires both
 on non-whitelisted paths. The URN is **not** a method parameter: `RequestUrnFilter` puts it in the
@@ -52,7 +59,9 @@ of them.
 
 - `app_modules` - one row per frontend screen, with a `scope` of `SYSTEM` (Dashboard, Users,
   Roles, Projects, Audit Logs) or `PROJECT` (Environments, Connections, Profiles, Migrations,
-  Excel Import, Failed Records, History, Reports). Seeded and kept up to date on startup.
+  Excel Import, Failed Records, History, Reports). Populated by Flyway (`V7__rbac_seed.sql`).
+  **A new module needs its own migration** to insert the row and grant it to `ADMINISTRATOR` - the
+  old startup seeder used to do that implicitly on every boot, and a migration runs once.
 - **What may they do?** Their **roles** say so (`roles` + `role_permissions` + `user_roles`), and
   roles are app-wide. A role grants any of `VIEW / CREATE / UPDATE / DELETE` per module, edited
   once on the Roles screen - never restated per project.

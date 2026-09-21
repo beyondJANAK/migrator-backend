@@ -1,6 +1,7 @@
 package com.migrator.app.service.audit;
 
 import com.migrator.app.core.constants.GlobalAppConstants;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.PaginatedRes;
 import com.migrator.app.core.exception.ResourceNotFoundException;
 import com.migrator.app.core.utils.common.AppUtil;
@@ -46,9 +47,10 @@ public class AuditService {
         return auditMapper.getAuditedTables();
     }
 
-    /** Everybody who appears in it, busiest first. */
-    public List<AuditOptionRes> actors() {
-        return auditMapper.getActors();
+    /** Everybody who appears in the audit log, busiest first. */
+    public PaginatedRes<AuditOptionRes> actors(SearchFilter req) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        return PaginatedResHandler.getPaginatedData(auditMapper.getActors(req.getSearchValue(), req.getPagination()));
     }
 
     private String upper(String value) {

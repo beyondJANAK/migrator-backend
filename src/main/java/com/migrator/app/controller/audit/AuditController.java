@@ -4,6 +4,7 @@ import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
+import com.migrator.app.core.dto.req.SearchFilter;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.security.permission.RequiresPermission;
@@ -58,13 +59,13 @@ public class AuditController extends BaseController {
                         Message.SUCCESS, "Tables fetched"));
     }
 
-    /** Everybody who appears in it, busiest first. */
-    @GetMapping(ApiConstants.Audit.ACTORS)
+    /** Everybody who appears in the audit log, busiest first. */
+    @PostMapping(ApiConstants.Audit.ACTORS)
     @RequiresPermission(module = ModuleCode.AUDIT_LOGS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> actors() {
+    public ResponseEntity<GlobalApiRes<?>> actors(@Valid @RequestBody GlobalApiReq<SearchFilter> request) {
         return ResponseEntity.ok(
                 successResponse(
-                        auditService.actors(),
+                        auditService.actors(request.getData()),
                         Message.SUCCESS, "Actors fetched"));
     }
 }

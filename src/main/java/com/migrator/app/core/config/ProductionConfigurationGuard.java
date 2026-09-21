@@ -23,9 +23,6 @@ public class ProductionConfigurationGuard {
             if (value == null || value.isBlank() || known.contains(value))
                 throw new IllegalStateException("Configure a non-development secret for " + key);
         }
-        String bootstrap = environment.getProperty("app.bootstrap-password", environment.getProperty("APP_BOOTSTRAP_PASSWORD", ""));
-        if (!bootstrap.isBlank() && (bootstrap.length() < 16 || known.contains(bootstrap)))
-            throw new IllegalStateException("APP_BOOTSTRAP_PASSWORD must contain at least 16 characters and cannot be a development password.");
         String origins = environment.getProperty("app.cors.allowed-origins", "");
         if (origins.isBlank() || origins.contains("*"))
             throw new IllegalStateException("Configure explicit production CORS origins.");

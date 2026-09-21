@@ -17,7 +17,6 @@ jwt:
   refresh-key: ${JWT_REFRESH_KEY:yjB5HfmXG7MjxndQHGG1I+8EdgqFvDK67vlTdm70cJg=}
 app:
   encryption-key: ${APP_ENCRYPTION_KEY:dH2OlYtSYyV/6FojNd/m4qnJ949lds7ObmG+u1bpEyI=}
-  bootstrap-password: ${APP_BOOTSTRAP_PASSWORD:admin123}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
 minio:

@@ -21,12 +21,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 
 public final class ExcelUtil {
 
@@ -35,6 +37,10 @@ public final class ExcelUtil {
 
     /** Excel's own hard limit on a sheet name, and it refuses the file rather than truncating. */
     private static final int MAX_SHEET_NAME = 31;
+
+    private static final int MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+    private static final long MAX_EXPANDED_BYTES = 32L * 1024 * 1024;
+    private static final int MAX_ZIP_ENTRIES = 10_000;
 
     private ExcelUtil() {
     }
@@ -107,8 +113,7 @@ public final class ExcelUtil {
                 }
             }
             workbook.write(out);
-            // SXSSF writes its overflow rows to temporary files; without this they survive the JVM.
-            workbook.dispose();
+            workbook.close();
             return out.toByteArray();
         } catch (IOException e) {
             throw new BadRequestException("The spreadsheet could not be produced: " + e.getMessage());
@@ -119,28 +124,69 @@ public final class ExcelUtil {
         return read(input, 0);
     }
 
-    private static InputStream boundedWorkbook(InputStream input) throws IOException {
-        byte[] bytes = input.readNBytes(25 * 1024 * 1024 + 1);
-        if (bytes.length > 25 * 1024 * 1024) throw new BadRequestException("Workbook exceeds 25 MB.");
-        if (bytes.length >= 2 && bytes[0] == 'P' && bytes[1] == 'K') {
+    // A workbook is read from a file rather than a stream because ZipInputStream cannot read one:
+    // xlsx entry sizes live in the central directory, and POI's own output leaves the local headers
+    // zeroed, so a streaming read fails with "invalid entry size". ZipFile and WorkbookFactory
+    // both reach the central directory.
+    private static Path spool(InputStream input) throws IOException {
+        byte[] bytes = input.readNBytes(MAX_UPLOAD_BYTES + 1);
+        if (bytes.length > MAX_UPLOAD_BYTES) throw new BadRequestException("Workbook exceeds 25 MB.");
+        Path spooled = Files.createTempFile("migrator-workbook-", ".tmp");
+        try {
+            Files.write(spooled, bytes);
+            if (bytes.length >= 2 && bytes[0] == 'P' && bytes[1] == 'K') {
+                assertNotAZipBomb(spooled);
+            }
+            return spooled;
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(spooled);
+            throw e;
+        }
+    }
+
+    private static void assertNotAZipBomb(Path spooled) throws IOException {
+        try (ZipFile zip = new ZipFile(spooled.toFile())) {
+            byte[] buffer = new byte[8192];
             long expanded = 0;
-            try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
-                byte[] buffer = new byte[8192]; int entries = 0;
-                while (zip.getNextEntry() != null) {
-                    if (++entries > 10_000) throw new BadRequestException("Workbook has too many ZIP entries.");
+            int entries = 0;
+            var remaining = zip.entries();
+            while (remaining.hasMoreElements()) {
+                if (++entries > MAX_ZIP_ENTRIES) throw new BadRequestException("Workbook has too many ZIP entries.");
+                try (InputStream entry = zip.getInputStream(remaining.nextElement())) {
                     int read;
-                    while ((read = zip.read(buffer)) != -1) {
+                    while ((read = entry.read(buffer)) != -1) {
                         expanded += read;
-                        if (expanded > 32L * 1024 * 1024) throw new BadRequestException("Workbook exceeds the 32 MB expanded-data limit. Split it into smaller files.");
+                        if (expanded > MAX_EXPANDED_BYTES) throw new BadRequestException("Workbook exceeds the 32 MB expanded-data limit. Split it into smaller files.");
                     }
                 }
             }
         }
-        return new ByteArrayInputStream(bytes);
     }
 
     public static List<SheetData> read(InputStream input, int headerRow) {
-        try (Workbook workbook = WorkbookFactory.create(boundedWorkbook(input))) {
+        Path spooled = null;
+        try {
+            spooled = spool(input);
+            return read(WorkbookFactory.create(spooled.toFile(), null, true), headerRow);
+        } catch (IOException | RuntimeException e) {
+            throw new BadRequestException("That file could not be read as a spreadsheet: "
+                    + e.getMessage());
+        } finally {
+            deleteQuietly(spooled);
+        }
+    }
+
+    private static void deleteQuietly(Path spooled) {
+        if (spooled == null) return;
+        try {
+            Files.deleteIfExists(spooled);
+        } catch (IOException ignored) {
+            // A temp file left behind is the operating system's problem, not the caller's.
+        }
+    }
+
+    private static List<SheetData> read(Workbook source, int headerRow) throws IOException {
+        try (Workbook workbook = source) {
             List<SheetData> sheets = new ArrayList<>();
             for (int index = 0; index < workbook.getNumberOfSheets(); index++) {
                 Sheet sheet = workbook.getSheetAt(index);
@@ -182,9 +228,6 @@ public final class ExcelUtil {
                 sheets.add(new SheetData(sheet.getSheetName(), headers, rows));
             }
             return sheets;
-        } catch (IOException | RuntimeException e) {
-            throw new BadRequestException("That file could not be read as a spreadsheet: "
-                    + e.getMessage());
         }
     }
 

@@ -35,7 +35,6 @@ class ApplicationStartupTest {
         registry.add("jwt.refresh-key",()->Base64.getEncoder().encodeToString(new byte[48]));
         registry.add("app.encryption-key",()->Base64.getEncoder().encodeToString(new byte[32]));
         registry.add("app.cors.allowed-origins",()->"http://localhost:5173");
-        registry.add("app.bootstrap-password",()->"test-bootstrap-secret");
         registry.add("minio.access-key",()->"test");
         registry.add("minio.secret-key",()->"test-secret");
     }

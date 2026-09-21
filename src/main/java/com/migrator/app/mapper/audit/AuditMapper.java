@@ -100,15 +100,21 @@ public interface AuditMapper {
             """)
     List<AuditOptionRes> getAuditedTables();
 
+    // Searching the resolved name rather than u.username keeps SYSTEM and deleted accounts findable.
     @Select("""
-            select a.action_by                       as id,
-                   coalesce(u.username, a.action_by) as name
-            from audit_logs a
-            left join users u on a.action_by = cast(u.id as text)
-            where a.action_by is not null
-            group by a.action_by, u.username
-            order by count(*) desc, name
-            limit 50
+            select actor.id   as id,
+                   actor.name as name
+            from (
+                select a.action_by                       as id,
+                       coalesce(u.username, a.action_by) as name,
+                       count(*)                          as uses
+                from audit_logs a
+                left join users u on a.action_by = cast(u.id as text)
+                where a.action_by is not null
+                group by a.action_by, u.username
+            ) actor
+            where (coalesce(#{searchValue}, '') = '' or actor.name ilike '%' || #{searchValue} || '%')
+            order by actor.uses desc, actor.name
             """)
-    List<AuditOptionRes> getActors();
+    Page<AuditOptionRes> getActors(String searchValue, Page<AuditOptionRes> page);
 }

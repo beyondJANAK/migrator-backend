@@ -10,4 +10,3 @@ create table connection_checks (
 );
 create index connection_checks_recent on connection_checks(connection_id, id desc);
 create index connection_checks_retention on connection_checks(checked_at);
-create index connection_checks_window on connection_checks(connection_id, checked_at desc);

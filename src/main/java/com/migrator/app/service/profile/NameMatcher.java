@@ -44,7 +44,7 @@ public class NameMatcher {
         if (a.contains(b) || b.contains(a)) {
             similarity = Math.max(similarity, 80);
         }
-        return Math.max(0, Math.min(100, similarity));
+        return Math.clamp(similarity, 0, 100);
     }
 
     /** True when the score is worth showing as a proposal. */
