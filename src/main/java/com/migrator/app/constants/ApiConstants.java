@@ -28,15 +28,7 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String REMOVE_MEMBER = "/{id}/members/{userId}/remove";
     }
 
-    /** Environments are always addressed inside their project - there is no global list. */
-    public static class Environment {
-        public static final String ENVIRONMENTS_URL = API_VERSION + "/projects/{projectId}/environments";
-        public static final String REORDER = "/reorder";
-        /** Paginated, searchable feed for the environment switcher. */
-        public static final String PICKER = "/picker";
-    }
-
-    /** Connections live inside a project, and belong to one of its environments. */
+    /** Connections live inside a project. */
     public static class Connection {
         public static final String CONNECTIONS_URL = API_VERSION + "/projects/{projectId}/connections";
         public static final String TEST = "/test";
@@ -67,6 +59,8 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String SOURCE_COLUMNS = "/{id}/source-columns";
         public static final String DESTINATION_TABLES = "/{id}/destination-tables";
         public static final String DESTINATION_COLUMNS = "/{id}/destination-columns";
+        public static final String MEMBERS = "/{id}/members";
+        public static final String REMOVE_MEMBER = "/{id}/members/{userId}/remove";
         public static final String TABLE_MAPPINGS = "/{id}/tables";
         public static final String SUGGEST_TABLE_MAPPINGS = "/{id}/tables/suggest";
         public static final String DELETE_TABLE_MAPPING = "/{id}/tables/{tableMappingId}/delete";
@@ -156,6 +150,7 @@ public class ApiConstants extends GlobalApiConstants {
         public static final String TREND = "/trend";
         public static final String PROJECTS = "/projects";
         public static final String RECENT_RUNS = "/recent-runs";
+        public static final String FAILURES = "/failures";
         public static final String DASHBOARD_URL = API_VERSION + "/dashboard";
     }
 

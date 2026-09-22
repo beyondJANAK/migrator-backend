@@ -18,7 +18,7 @@ public class InitController extends BaseController {
 
     private final InitService initService;
 
-    /** Identity + screens + projects and environments. Called once after login. */
+    /** Identity + screens + projects and modules. Called once after login. */
     @GetMapping
     public ResponseEntity<GlobalApiRes<?>> init() {
         return ResponseEntity.ok(

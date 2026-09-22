@@ -11,11 +11,4 @@ import java.util.List;
 public class ProjectMemberReq {
 
     @NotNull
-    private Long userId;
-
-    /** true = every environment, including ones added later. */
-    private boolean allEnvironments;
-
-    /** Required unless {@link #allEnvironments}; the complete set, replacing what they had. */
-    private List<Long> environmentIds;
-}
+    private Long userId;}

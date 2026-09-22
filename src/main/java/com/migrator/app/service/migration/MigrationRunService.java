@@ -16,7 +16,6 @@ import com.migrator.app.dto.res.migration.MigrationRunRes;
 import com.migrator.app.dto.res.migration.RunFailureSummaryRes;
 import com.migrator.app.dto.res.migration.RunTableRes;
 import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.entity.migration.MigrationRun;
 import com.migrator.app.entity.profile.MigrationProfile;
 import com.migrator.app.enums.migration.MigrationStatus;
@@ -24,7 +23,6 @@ import com.migrator.app.enums.migration.RunTrigger;
 import com.migrator.app.enums.profile.ProfileStatus;
 import com.migrator.app.mapper.migration.MigrationRunMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.migration.MigrationFailedRecordRepository;
 import com.migrator.app.repo.migration.MigrationIdMapRepository;
 import com.migrator.app.repo.migration.MigrationRecordEventRepository;
@@ -68,7 +66,6 @@ public class MigrationRunService {
     private final PreflightService preflightService;
     private final ProjectRepository projectRepository;
     private final DbConnectionRepository connectionRepository;
-    private final EnvironmentRepository environmentRepository;
     private final MigrationOrchestrator orchestrator;
     private final DestinationWriter destinationWriter;
     private final AuthenticatedUser authenticatedUser;
@@ -98,18 +95,16 @@ public class MigrationRunService {
                     + " is a read-only connection, so nothing can be migrated into it.");
         }
 
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, destination.getEnvironmentId());
-        boolean production = environment != null && environment.isProduction();
+        boolean production = destination.isProduction();
+        boolean needsApproval = profile.isApprovalRequired();
+
 
         // profile can be repointed and the connection renamed or deleted, and a history that
         // followed those would end up describing somewhere the data never went.
         DbConnection source = EntityLookupUtil.findByIdOrNull(
                 connectionRepository, profile.getSourceConnectionId());
-        Environment sourceEnvironment = source == null ? null : EntityLookupUtil.findByIdOrNull(
-                environmentRepository, source.getEnvironmentId());
         if (production && !req.isConfirmProduction()) {
-            throw new BadRequestException("This writes to " + environment.getName()
+            throw new BadRequestException("This writes to " + destination.getName()
                     + ", which is marked production. Confirm the destination before starting.");
         }
 
@@ -122,24 +117,18 @@ public class MigrationRunService {
                 .profileId(profileId)
                 .profileName(profile.getName())
                 .profileVersion(profile.getVersion())
-                .status(production ? MigrationStatus.AWAITING_APPROVAL : MigrationStatus.PENDING)
+                .status(needsApproval ? MigrationStatus.AWAITING_APPROVAL : MigrationStatus.PENDING)
                 .triggerKind(RunTrigger.MANUAL)
                 .destinationProduction(production)
-                // Recorded on the run rather than read back from the environment later: whether
-                // this run was approved is a fact about the run, and reclassifying the environment
-                // afterwards must not rewrite its history in either direction.
                 .approvedBy(null)
                 .approvedAt(null)
                 .sourceConnectionId(profile.getSourceConnectionId())
                 .sourceConnectionName(source == null ? null : source.getName())
-                .sourceEnvironmentName(
-                        sourceEnvironment == null ? null : sourceEnvironment.getName())
                 .destinationConnectionId(profile.getDestinationConnectionId())
                 .destinationConnectionName(destination.getName())
-                .destinationEnvironmentName(environment == null ? null : environment.getName())
                 .build());
 
-        if (!production) dispatchAfterCommit(run.getId());
+        if (!needsApproval) dispatchAfterCommit(run.getId());
         return run.getId();
     }
 
@@ -150,7 +139,7 @@ public class MigrationRunService {
         if (run.getStatus() != MigrationStatus.AWAITING_APPROVAL)
             throw new BadRequestException("This run is not awaiting approval.");
         if (Objects.equals(run.getCreatedBy(), authenticatedUser.getId()))
-            throw new BadRequestException("A different authorized user must approve production runs.");
+            throw new BadRequestException("A different authorized user must approve this run.");
         runAccess.writableDestination(run);
         executionPlans.assertMatches(run, preflightService.resolve(projectId, run.getProfileId()));
         run.setApprovedBy(authenticatedUser.getId()); run.setApprovedAt(LocalDateTime.now());

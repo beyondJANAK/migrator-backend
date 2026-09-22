@@ -17,11 +17,6 @@ public class ConnectionRes {
     private Long id;
 
     private Long projectId;
-
-    private Long environmentId;
-
-    private String environmentName;
-
     private String code;
 
     private String name;

@@ -8,7 +8,4 @@ import lombok.Setter;
 @Getter
 @Setter
 public class ConnectionFilterReq extends SearchFilter {
-
-    /** null = every environment the caller may reach. */
-    private Long environmentId;
 }

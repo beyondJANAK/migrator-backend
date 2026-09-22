@@ -59,13 +59,13 @@ public class ConnectionController extends BaseController {
                         Message.SUCCESS, "Connection fetched"));
     }
 
-    /** Id/name pairs for one environment, for the migration profile pickers. */
+    /** Id/name pairs for the project's connections, for the migration profile pickers. */
     @GetMapping(GlobalApiConstants.Generic.DROPDOWN)
     @RequiresPermission(module = ModuleCode.CONNECTIONS, action = PermissionAction.VIEW)
-    public ResponseEntity<GlobalApiRes<?>> connectionOptions(@PathVariable Long projectId, @RequestParam Long environmentId) {
+    public ResponseEntity<GlobalApiRes<?>> connectionOptions(@PathVariable Long projectId) {
         return ResponseEntity.ok(
                 successResponse(
-                        connectionService.listConnectionOptions(projectId, environmentId),
+                        connectionService.listConnectionOptions(projectId),
                         Message.SUCCESS, "Connections fetched"));
     }
 

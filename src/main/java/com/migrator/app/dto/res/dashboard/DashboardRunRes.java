@@ -42,7 +42,7 @@ public class DashboardRunRes {
 
     private long failedRows;
 
-    /** Whether the destination environment is marked production - the flag worth a colour. */
+    /** Whether the destination connection is marked production - the flag worth a colour. */
     private boolean destinationProduction;
 
     private String startedByName;

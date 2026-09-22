@@ -36,15 +36,9 @@ public class ProfileRes {
     private String excelFileName;
 
     private String sourceConnectionName;
-
-    private String sourceEnvironmentName;
-
     private Long destinationConnectionId;
 
     private String destinationConnectionName;
-
-    private String destinationEnvironmentName;
-
     private boolean destinationProduction;
 
     private ProfileStatus status;
@@ -52,6 +46,8 @@ public class ProfileRes {
     private int version;
 
     private KeyStrategy keyStrategy;
+
+    private boolean approvalRequired;
 
     private int batchSize;
 

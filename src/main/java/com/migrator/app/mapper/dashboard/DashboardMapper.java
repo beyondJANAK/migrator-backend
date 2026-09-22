@@ -1,6 +1,7 @@
 package com.migrator.app.mapper.dashboard;
 
 import com.migrator.app.dto.res.dashboard.DashboardCountsRes;
+import com.migrator.app.dto.res.dashboard.DashboardFailureRes;
 import com.migrator.app.dto.res.dashboard.DashboardProjectRes;
 import com.migrator.app.dto.res.dashboard.DashboardRunRes;
 import com.migrator.app.dto.res.dashboard.DashboardTrendPointRes;
@@ -163,4 +164,34 @@ public interface DashboardMapper {
             limit #{limit}
             """)
     List<DashboardRunRes> getRecentRuns(Long userId, boolean isAdmin, int limit);
+
+    @Select("""
+            with visible_projects as (
+                select p.id
+                from projects p
+                where p.is_active = true
+                  and (#{isAdmin} = true
+                       or p.created_by = #{userId}
+                       or exists (select 1 from project_members pm
+                                   where pm.user_id = #{userId} and pm.project_id = p.id
+                                     and pm.is_active = true))
+            ),
+            visible_runs as (
+                select r.id
+                from migration_runs r
+                join visible_projects vp on vp.id = r.project_id
+                where r.is_active = true
+                  and r.started_at >= current_date - cast(#{days} as int) + 1
+            )
+            select f.error_category                          as category,
+                   count(*)                                  as total,
+                   count(*) filter (where f.status = 'OPEN') as open
+            from migration_failed_records f
+            join visible_runs vr on vr.id = f.run_id
+            where f.is_active = true
+            group by f.error_category
+            order by count(*) desc, f.error_category
+            limit #{limit}
+            """)
+    List<DashboardFailureRes> getFailureCategories(Long userId, boolean isAdmin, int days, int limit);
 }

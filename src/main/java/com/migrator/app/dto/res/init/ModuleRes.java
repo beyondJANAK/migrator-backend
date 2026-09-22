@@ -25,7 +25,7 @@ public class ModuleRes {
 
     /**
      * {@code SYSTEM} or {@code PROJECT}. The frontend needs it to know which screens are reached
-     * inside a project (and therefore also need a project and environment) and which stand alone.
+     * inside a project (and therefore also need a project) and which stand alone.
      */
     private String scope;
     private int displayOrder;

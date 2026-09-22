@@ -16,7 +16,7 @@ public class ConnectionCheckService {
 
     public ConnectionTestRes checkSaved(Long id, String triggerKind, Long userId) {
         var connection = checks.eligible(id)
-                .orElseThrow(() -> new BadRequestException("The connection, environment or project is disabled or unavailable."));
+                .orElseThrow(() -> new BadRequestException("The connection or project is disabled or unavailable."));
         ConnectionTestRes result;
         try {
             result = dataSources.test(connection.getHost(), connection.getPort(), connection.getDatabaseName(),

@@ -2,6 +2,7 @@ package com.migrator.app.service.dashboard;
 
 import com.migrator.app.core.config.auditing.AuthenticatedUser;
 import com.migrator.app.dto.res.dashboard.DashboardCountsRes;
+import com.migrator.app.dto.res.dashboard.DashboardFailureRes;
 import com.migrator.app.dto.res.dashboard.DashboardProjectRes;
 import com.migrator.app.dto.res.dashboard.DashboardRunRes;
 import com.migrator.app.dto.res.dashboard.DashboardTrendPointRes;
@@ -28,6 +29,9 @@ public class DashboardService {
     private static final int PROJECT_LIMIT = 8;
     private static final int RUN_LIMIT = 8;
 
+    /** Beyond this the long tail of rare categories crowds out the ones worth acting on. */
+    private static final int FAILURE_CATEGORY_LIMIT = 6;
+
     private final DashboardMapper dashboardMapper;
     private final ProjectAccess projectAccess;
     private final PermissionService permissionService;
@@ -52,5 +56,10 @@ public class DashboardService {
     public List<DashboardRunRes> recentRuns() {
         Long userId = authenticatedUser.getId();
         return dashboardMapper.getRecentRuns(userId, projectAccess.isSystemAdmin(userId), RUN_LIMIT);
+    }
+
+    public List<DashboardFailureRes> failureCategories(Integer days) {
+        Long userId = authenticatedUser.getId();
+        return dashboardMapper.getFailureCategories(userId, projectAccess.isSystemAdmin(userId), Math.clamp(days == null ? DEFAULT_DAYS : days, MIN_DAYS, MAX_DAYS), FAILURE_CATEGORY_LIMIT);
     }
 }

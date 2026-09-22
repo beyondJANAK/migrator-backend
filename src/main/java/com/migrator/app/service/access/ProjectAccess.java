@@ -42,28 +42,19 @@ public class ProjectAccess {
                 || projectMemberRepository.isMember(userId, projectId);
     }
 
-    public boolean canAccessEnvironment(Long projectId, Long environmentId) {
-        return canAccessEnvironment(authenticatedUser.getId(), projectId, environmentId);
-    }
-
-    /** Explicit identity for background transports; never depends on a servlet request. */
-    public boolean canAccessEnvironment(Long userId, Long projectId, Long environmentId) {
-        if (userId == null || projectId == null) return false;
-        return isSystemAdmin(userId) || projectRepository.isCreatedBy(projectId, userId)
-                || (environmentId == null ? projectMemberRepository.isMember(userId, projectId)
-                : projectMemberRepository.coversEnvironment(userId, projectId, environmentId));
+    /** Explicit identity for callers off a request thread. */
+    public boolean canAccess(Long userId, Long projectId) {
+        if (userId == null || projectId == null) {
+            return false;
+        }
+        return isSystemAdmin(userId)
+                || projectRepository.isCreatedBy(projectId, userId)
+                || projectMemberRepository.isMember(userId, projectId);
     }
 
     public void assertCanAccess(Long projectId) {
         if (!canAccess(projectId)) {
             throw new AccessDeniedException("You do not have access to this project.");
-        }
-    }
-
-    public void assertCanAccessEnvironment(Long projectId, Long environmentId) {
-        if (!canAccessEnvironment(projectId, environmentId)) {
-            throw new AccessDeniedException(
-                    "You do not have access to that environment in this project.");
         }
     }
 

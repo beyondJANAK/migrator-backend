@@ -33,5 +33,5 @@ public class ProjectRes {
      */
     private long memberCount;
 
-    private long environmentCount;
+    private long connectionCount;
 }

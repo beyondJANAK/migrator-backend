@@ -22,11 +22,9 @@ import com.migrator.app.dto.res.connection.ConnectionTestRes;
 import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.res.connection.SchemaTableRes;
 import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.enums.connection.ConnectionAccessMode;
 import com.migrator.app.mapper.connection.ConnectionMapper;
 import com.migrator.app.repo.connection.DbConnectionRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.project.ProjectRepository;
 import com.migrator.app.service.access.ProjectAccess;
 import jakarta.transaction.Transactional;
@@ -43,7 +41,6 @@ public class ConnectionService {
     private final ProjectAccess projectAccess;
     private final ConnectionMapper connectionMapper;
     private final ConnectionCheckService connectionChecks;
-    private final EnvironmentRepository environmentRepository;
     private final ProjectRepository projectRepository;
     private final CredentialEncryptionUtil credentialEncryptionUtil;
     private final DynamicDataSourceService dynamicDataSourceService;
@@ -51,35 +48,28 @@ public class ConnectionService {
     private final NullAwareBeanUtils nullAwareBeanUtils;
     private final String className = this.getClass().getName();
 
-    /** Create or update (id null = create). Code and environment are create-only. */
+    /** Create or update (id null = create). Code is create-only. */
     @Transactional
     public Long saveConnection(Long projectId, ConnectionReq req) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
-        assertEnvironmentReachable(projectId, req.getEnvironmentId());
-        assertNameAvailable(req.getEnvironmentId(), req.getName(), req.getId());
+        assertNameAvailable(projectId, req.getName(), req.getId());
 
         DbConnection connection;
         if (req.getId() == null) {
-            assertCodeAvailable(req.getEnvironmentId(), req.getCode());
+            assertCodeAvailable(projectId, req.getCode());
             if (req.getPassword() == null || req.getPassword().isBlank()) {
                 throw new BadRequestException("A password is required.");
             }
             connection = DbConnection.builder()
                     .projectId(projectId)
-                    .environmentId(req.getEnvironmentId())
                     .code(req.getCode())
                     .build();
         } else {
             connection = loadInProject(projectId, req.getId());
-            // The environment is part of the connection's identity - profiles are written against
-            // "the source database in QA", and moving it would repoint them silently.
-            if (!connection.getEnvironmentId().equals(req.getEnvironmentId())) {
-                throw new BadRequestException("A connection cannot be moved to another environment.");
-            }
         }
 
-        nullAwareBeanUtils.copyProperties(req, connection, "code", "environmentId");
+        nullAwareBeanUtils.copyProperties(req, connection, "code");
         // Absent means READ_ONLY on create and "leave it alone" on update - the same rule the
         // password below follows, and for the same reason. A client that does not send the field
         // must not change it by accident in either direction: silently opening a connection up
@@ -106,13 +96,10 @@ public class ConnectionService {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
-        if (req.getEnvironmentId() != null) {
-            assertEnvironmentReachable(projectId, req.getEnvironmentId());
-        }
 
         Long userId = authenticatedUser.getId();
         return PaginatedResHandler.getPaginatedData(connectionMapper.getConnections(
-                projectId, req.getEnvironmentId(), req.getSearchValue(),
+                projectId, req.getSearchValue(),
                 userId, projectAccess.isSystemAdmin(userId), req.getPagination()));
     }
 
@@ -121,16 +108,14 @@ public class ConnectionService {
         projectAccess.assertCanAccess(projectId);
         return connectionMapper.getConnectionById(id)
                 .filter(result -> result.getProjectId().equals(projectId))
-                .filter(result -> projectAccess.canAccessEnvironment(projectId, result.getEnvironmentId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Connection not found."));
     }
 
-    /** Enabled connections in one environment, for the profile pickers in later slices. */
-    public List<DropdownRes> listConnectionOptions(Long projectId, Long environmentId) {
+    /** Enabled connections in the project, for the profile pickers. */
+    public List<DropdownRes> listConnectionOptions(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
         projectAccess.assertCanAccess(projectId);
-        assertEnvironmentReachable(projectId, environmentId);
-        return connectionMapper.getConnectionOptions(environmentId);
+        return connectionMapper.getConnectionOptions(projectId);
     }
 
     @Transactional
@@ -191,15 +176,8 @@ public class ConnectionService {
         return dynamicDataSourceService.listColumns(loadEnabledInProject(projectId, id), tableName);
     }
 
-    /** Hard-deletes an environment's connections; called when the environment itself goes. */
-    @Transactional
-    public void deleteByEnvironment(Long environmentId) {
-        dbConnectionRepository.deleteAllByEnvironment(environmentId);
-        dynamicDataSourceService.evictAll();
-    }
-
     /**
-     * Loads a connection, refusing one from another project and one in an environment the caller
+     * Loads a connection, refusing one from another project that the caller
      * cannot reach. Both fail the same way a missing row does - whether it exists somewhere the
      * caller cannot see is not their business.
      */
@@ -208,20 +186,15 @@ public class ConnectionService {
         if (!connection.getProjectId().equals(projectId)) {
             throw new ResourceNotFoundException("Connection not found.");
         }
-        // Not found rather than forbidden: whether a connection exists in an environment somebody
-        // cannot reach is not their business to learn from an error message.
-        if (!projectAccess.canAccessEnvironment(projectId, connection.getEnvironmentId())) {
-            throw new ResourceNotFoundException("Connection not found.");
-        }
         return connection;
     }
 
     /**
      * The one way to get a connection that is safe to actually dial: it exists, it belongs to this
-     * project, the caller's assignment reaches its environment, and it is not disabled. Callers
-     * that open a socket to a user's database - introspection here, the SQL console, the migration
-     * engine - all come through this rather than loading the row themselves, so the four checks
-     * cannot be forgotten in one place and remembered in another.
+     * project, and it is not disabled. Callers that open a socket to a user's database -
+     * introspection here, the SQL console, the migration engine - all come through this rather than
+     * loading the row themselves, so the checks cannot be forgotten in one place and remembered in
+     * another.
      */
     public DbConnection requireUsableConnection(Long projectId, Long id) {
         projectAccess.assertCanAccess(projectId);
@@ -248,34 +221,21 @@ public class ConnectionService {
         }
         return connection;
     }
-
-    /** The environment must exist in this project, and the caller's assignment must reach it. */
-    private void assertEnvironmentReachable(Long projectId, Long environmentId) {
-        Environment environment = EntityLookupUtil.findByIdOrThrow(
-                environmentRepository, environmentId, "Environment");
-        if (!environment.getProjectId().equals(projectId)) {
-            throw new BadRequestException("That environment does not belong to this project.");
-        }
-        if (!projectAccess.canAccessEnvironment(projectId, environmentId)) {
-            throw new AccessDeniedException("You are not assigned to this environment.");
-        }
-    }
-
     /**
      * Checks soft-deleted rows too: the unique constraint covers them, so reusing a deleted
      * connection's code would otherwise fail at the database with an opaque error.
      */
-    private void assertCodeAvailable(Long environmentId, String code) {
-        dbConnectionRepository.findByEnvironmentAndCode(environmentId, code).ifPresent(existing -> {
-            throw new ResourceAlreadyExistsException("A connection with this code already exists in the environment.");
+    private void assertCodeAvailable(Long projectId, String code) {
+        dbConnectionRepository.findByProjectAndCode(projectId, code).ifPresent(existing -> {
+            throw new ResourceAlreadyExistsException("A connection with this code already exists in the project.");
         });
     }
 
-    private void assertNameAvailable(Long environmentId, String name, Long currentId) {
-        dbConnectionRepository.findActiveByEnvironmentAndName(environmentId, name).ifPresent(existing -> {
+    private void assertNameAvailable(Long projectId, String name, Long currentId) {
+        dbConnectionRepository.findActiveByProjectAndName(projectId, name).ifPresent(existing -> {
             if (!existing.getId().equals(currentId)) {
                 throw new ResourceAlreadyExistsException(
-                        "A connection with this name already exists in the environment.");
+                        "A connection with this name already exists in the project.");
             }
         });
     }

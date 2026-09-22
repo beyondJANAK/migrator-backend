@@ -82,6 +82,11 @@ public class MigrationProfile extends AuditActiveEntity {
     @Builder.Default
     private KeyStrategy keyStrategy = KeyStrategy.DESTINATION_GENERATED;
 
+    /** A production destination forces approval regardless; this adds it to other profiles. */
+    @Column(name = "approval_required", nullable = false)
+    @Builder.Default
+    private boolean approvalRequired = false;
+
     @Column(name = "batch_size", nullable = false)
     @Builder.Default
     private int batchSize = 1000;

@@ -18,13 +18,11 @@ import com.migrator.app.dto.res.console.StatementResultRes;
 import com.migrator.app.dto.res.console.StatementWarningRes;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.console.QueryHistory;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.enums.console.StatementKind;
 import com.migrator.app.enums.rbac.ModuleCode;
 import com.migrator.app.enums.rbac.PermissionAction;
 import com.migrator.app.mapper.console.QueryConsoleMapper;
 import com.migrator.app.repo.console.QueryHistoryRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.service.access.ProjectAccess;
 import com.migrator.app.service.account.PermissionService;
 import com.migrator.app.service.connection.ConnectionService;
@@ -69,7 +67,6 @@ public class QueryConsoleService {
     private final ConnectionService connectionService;
     private final DynamicDataSourceService dynamicDataSourceService;
     private final QueryHistoryRepository queryHistoryRepository;
-    private final EnvironmentRepository environmentRepository;
     private final QueryConsoleMapper queryConsoleMapper;
     private final PermissionService permissionService;
     private final AuthenticatedUser authenticatedUser;
@@ -90,7 +87,7 @@ public class QueryConsoleService {
         assertConnectionWritable(connection, statements);
         assertAllowed(projectId, statements);
 
-        boolean production = isProduction(connection);
+        boolean production = connection.isProduction();
         List<StatementWarningRes> warnings = statements.stream()
                 // Against production, every write is worth stopping on - not only the ones whose
                 // shape is careless. The dangerous statement there is the correct one aimed at the
@@ -154,12 +151,6 @@ public class QueryConsoleService {
         }
     }
 
-    /** True when the connection's environment is marked production. */
-    private boolean isProduction(DbConnection connection) {
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, connection.getEnvironmentId());
-        return environment != null && environment.isProduction();
-    }
 
     private void assertAllowed(Long projectId, List<ParsedStatement> statements) {
         Long userId = authenticatedUser.getId();

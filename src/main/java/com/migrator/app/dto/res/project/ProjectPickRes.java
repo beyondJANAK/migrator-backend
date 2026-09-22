@@ -21,5 +21,5 @@ public class ProjectPickRes {
 
     private String description;
 
-    private int environmentCount;
+    private int connectionCount;
 }

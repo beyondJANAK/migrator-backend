@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.migration.MigrationRun;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.excel.ExcelSheetRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,7 +18,6 @@ import java.util.*;
 @RequiredArgsConstructor
 public class ExecutionPlanService {
     private final ObjectMapper json;
-    private final EnvironmentRepository environments;
     private final ExcelSheetRepository sheets;
     public String capture(PreflightService.Resolved resolved) {
         if (!resolved.canProceed()) throw new BadRequestException("Fix the preflight blockers before starting.");
@@ -80,10 +78,10 @@ public class ExecutionPlanService {
     public void assertDestination(MigrationRun run, DbConnection destination) {
         JsonNode recorded = read(run).path("destination");
         JsonNode current = connectionIdentity(destination);
-        // Production is an environment policy and may be reclassified after a run. The physical
+        // Production is a connection flag and may be reclassified after a run. The physical
         // target identity is what protects rollback; policy changes are handled by the confirmation
         // and authorization checks, not by pretending it is another database.
-        for (String field : List.of("id", "projectId", "environmentId", "host", "port", "database", "schema")) {
+        for (String field : List.of("id", "projectId", "host", "port", "database", "schema")) {
             if (!Objects.equals(recorded.path(field).asText(null), current.path(field).asText(null))) {
                 throw new BadRequestException("The recorded destination differs for '" + field
                         + "' (saved=" + recorded.path(field).asText("<missing>")
@@ -95,11 +93,10 @@ public class ExecutionPlanService {
     private JsonNode connectionIdentity(DbConnection c) {
         ObjectNode identity = json.createObjectNode();
         identity.put("id", c.getId()); identity.put("projectId", c.getProjectId());
-        identity.put("environmentId", c.getEnvironmentId()); identity.put("host", c.getHost());
+        identity.put("host", c.getHost());
         identity.put("port", c.getPort()); identity.put("database", c.getDatabaseName());
         identity.put("schema", schema(null, c));
-        var environment=environments.findById(c.getEnvironmentId()).orElseThrow(() -> new BadRequestException("The connection environment is missing."));
-        identity.put("production",environment.isProduction());
+        identity.put("production", c.isProduction());
         return identity;
     }
     public static String schema(String override, DbConnection connection) {

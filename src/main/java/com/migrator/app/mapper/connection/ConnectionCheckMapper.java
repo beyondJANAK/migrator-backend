@@ -39,16 +39,16 @@ public interface ConnectionCheckMapper {
 
     @Select("""
             select c.* from db_connections c
-            join environments e on e.id = c.environment_id join projects p on p.id = c.project_id
-            where c.id = #{id} and c.enabled and c.is_active and e.enabled and e.is_active
+            join projects p on p.id = c.project_id
+            where c.id = #{id} and c.enabled and c.is_active
               and p.is_active and p.status = 'ACTIVE'
             """)
     Optional<DbConnection> eligible(Long id);
 
     @Select("""
             select c.id from db_connections c
-            join environments e on e.id = c.environment_id join projects p on p.id = c.project_id
-            where c.id > #{afterId} and c.enabled and c.is_active and e.enabled and e.is_active
+            join projects p on p.id = c.project_id
+            where c.id > #{afterId} and c.enabled and c.is_active
               and p.is_active and p.status = 'ACTIVE'
             order by c.id limit 50
             """)

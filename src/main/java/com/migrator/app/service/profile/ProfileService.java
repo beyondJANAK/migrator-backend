@@ -20,7 +20,9 @@ import com.migrator.app.dto.res.profile.ProfileRes;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.entity.excel.ExcelSource;
+import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.profile.MigrationProfile;
+import com.migrator.app.entity.profile.ProfileMember;
 import com.migrator.app.entity.profile.ProfileColumnMapping;
 import com.migrator.app.entity.profile.ProfileLookupRule;
 import com.migrator.app.entity.profile.ProfileTableMapping;
@@ -39,6 +41,9 @@ import com.migrator.app.repo.profile.ProfileTableMappingRepository;
 import com.migrator.app.repo.profile.ProfileTransformationRepository;
 import com.migrator.app.repo.profile.ProfileValidationRuleRepository;
 import com.migrator.app.repo.project.ProjectRepository;
+import com.migrator.app.repo.account.UserRepository;
+import com.migrator.app.repo.profile.ProfileMemberRepository;
+import com.migrator.app.service.access.ProfileAccess;
 import com.migrator.app.service.access.ProjectAccess;
 import com.migrator.app.service.connection.ConnectionService;
 import com.migrator.app.service.migration.source.SourceHandle;
@@ -62,6 +67,9 @@ public class ProfileService {
 
     private final MigrationProfileRepository profileRepository;
     private final ProjectAccess projectAccess;
+    private final ProfileAccess profileAccess;
+    private final ProfileMemberRepository profileMemberRepository;
+    private final UserRepository userRepository;
     private final ProfileTableMappingRepository tableMappingRepository;
     private final ProfileColumnMappingRepository columnMappingRepository;
     private final ProfileLookupRuleRepository lookupRuleRepository;
@@ -93,12 +101,14 @@ public class ProfileService {
 
         // The destination must exist in this project and be reachable by the caller. Disabled is
         // allowed: a profile can be built against a connection that is currently switched off.
-        connectionService.requireReachableConnection(projectId, req.getDestinationConnectionId());
+        DbConnection destination =
+                connectionService.requireReachableConnection(projectId, req.getDestinationConnectionId());
         assertNameAvailable(projectId, req.getName(), req.getId());
 
         MigrationProfile profile;
         boolean connectionsChanged = false;
-        if (req.getId() == null) {
+        boolean isNew = req.getId() == null;
+        if (isNew) {
             assertCodeAvailable(projectId, req.getCode());
             profile = MigrationProfile.builder()
                     .projectId(projectId)
@@ -118,6 +128,13 @@ public class ProfileService {
         }
 
         nullAwareBeanUtils.copyProperties(req, profile, "code");
+        // An unstated flag means "whatever suits this destination", which is on for production. It
+        // is resolved here rather than left to the column default so that repointing a profile at a
+        // production database re-arms approval, and so an API client that omits the field cannot
+        // quietly disarm it. Sending false explicitly still turns it off, production or not.
+        profile.setApprovalRequired(req.getApprovalRequired() == null
+                ? destination.isProduction()
+                : req.getApprovalRequired());
         profile.setSourceKind(SourceKind.valueOf(req.getSourceKind()));
         // Only one of these is ever set, and the other is cleared rather than left behind: a stale
         // connection id on an Excel profile is a value something will eventually read and believe.
@@ -138,7 +155,48 @@ public class ProfileService {
             profile.setVersion(profile.getVersion() + 1);
         }
 
-        return profileRepository.save(profile).getId();
+        Long profileId = profileRepository.save(profile).getId();
+        // Without this, anyone who is not the project's creator would create a profile and
+        // immediately stop being able to see it.
+        if (isNew) {
+            assignMember(profileId, authenticatedUser.getId());
+        }
+        return profileId;
+    }
+
+    public List<DropdownRes> listMembers(Long projectId, Long profileId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        requireProfile(projectId, profileId);
+        return profileMapper.getProfileMembers(profileId);
+    }
+
+    @Transactional
+    public Long saveMember(Long projectId, Long profileId, Long userId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        requireProfile(projectId, profileId);
+        EntityLookupUtil.existsByIdOrThrow(userRepository, userId, "User");
+        assignMember(profileId, userId);
+        return userId;
+    }
+
+    @Transactional
+    public Boolean removeMember(Long projectId, Long profileId, Long userId) {
+        LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
+        requireProfile(projectId, profileId);
+        profileMemberRepository.deleteByProfileAndUser(profileId, userId);
+        return true;
+    }
+
+    /** Idempotent: re-assigning somebody already on the profile is not an error. */
+    @Transactional
+    public void assignMember(Long profileId, Long userId) {
+        if (userId == null || profileMemberRepository.isAssigned(userId, profileId)) {
+            return;
+        }
+        profileMemberRepository.save(ProfileMember.builder()
+                .profileId(profileId)
+                .userId(userId)
+                .build());
     }
 
     public PaginatedRes<ProfileRes> listProfiles(Long projectId, ProfileFilterReq req) {
@@ -147,7 +205,7 @@ public class ProfileService {
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
 
         Long userId = authenticatedUser.getId();
-        return PaginatedResHandler.getPaginatedData(profileMapper.getProfiles(projectId, req.getStatus(), req.getConnectionId(), req.getSearchValue(), userId, projectAccess.isSystemAdmin(userId), req.getPagination()));
+        return PaginatedResHandler.getPaginatedData(profileMapper.getProfiles(projectId, req.getStatus(), req.getConnectionId(), req.getSearchValue(), userId, profileAccess.reachesAllProfiles(projectId), req.getPagination()));
     }
 
     /** The profile with its table mappings - what the wizard loads when it opens. */
@@ -346,14 +404,10 @@ public class ProfileService {
      */
     public MigrationProfile requireProfile(Long projectId, Long id) {
         projectAccess.assertCanAccess(projectId);
-        MigrationProfile profile = loadProfile(projectId, id);
-        // An Excel-sourced profile has no source connection to be reachable; its workbook is scoped
-        // to the project, which loadProfile has already checked the caller against.
-        if (profile.getSourceKind().isDatabase()) {
-            assertConnectionReachable(projectId, profile.getSourceConnectionId());
-        }
-        assertConnectionReachable(projectId, profile.getDestinationConnectionId());
-        return profile;
+        // A profile that reads production and writes development belongs to whoever was given
+        // it, not to whoever can reach both databases independently.
+        profileAccess.assertCanReach(projectId, id);
+        return loadProfile(projectId, id);
     }
 
     public MigrationProfile loadProfile(Long projectId, Long id) {

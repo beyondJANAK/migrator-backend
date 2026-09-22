@@ -18,5 +18,4 @@ public class InitRes {
     /** Every module the user's roles grant something on, of either scope. */
     private List<ModuleRes> modules;
 
-    /** Projects the user may open, each with the environments their membership reaches. */
 }

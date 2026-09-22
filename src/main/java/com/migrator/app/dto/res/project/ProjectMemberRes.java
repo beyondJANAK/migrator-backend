@@ -9,7 +9,7 @@ import lombok.Setter;
 
 import java.util.List;
 
-/** One user assigned to a project, and the environments their assignment reaches. */
+/** One user assigned to a project, and the roles they hold. */
 @Getter
 @Setter
 @Builder
@@ -22,13 +22,6 @@ public class ProjectMemberRes {
     private String username;
 
     private String email;
-
-    /** true = every environment in the project, including ones added later. */
-    private boolean allEnvironments;
-
-    /** Empty when {@link #allEnvironments} - there is nothing to enumerate. */
-    private List<DropdownRes> environments;
-
     /** Role names the member holds; display only, and the same in every project. */
     private List<String> roles;
 }

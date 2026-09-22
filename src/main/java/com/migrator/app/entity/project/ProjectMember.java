@@ -33,8 +33,4 @@ public class ProjectMember extends AuditActiveEntity {
 
     @Column(name = "project_id", nullable = false)
     private Long projectId;
-
-    /** null = every environment in the project. */
-    @Column(name = "environment_id")
-    private Long environmentId;
 }

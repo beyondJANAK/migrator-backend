@@ -13,7 +13,7 @@ import lombok.Setter;
 
 /**
  * Create/update one database connection. {@code id == null} means create; {@code code} and
- * {@code environmentId} are create-only - moving a connection between environments would silently
+ * {@code code} is create-only, because profiles are written against it and renaming it would silently
  * repoint every profile written against it.
  */
 @Getter
@@ -21,10 +21,6 @@ import lombok.Setter;
 public class ConnectionReq {
 
     private Long id;
-
-    @NotNull
-    private Long environmentId;
-
     @NotBlank
     @Size(max = 60)
     @Pattern(regexp = "^[A-Z0-9_]+$", message = "Code may only contain A-Z, 0-9 and underscores.")
@@ -36,6 +32,8 @@ public class ConnectionReq {
 
     @Size(max = 500)
     private String description;
+
+    private boolean production;
 
     @NotBlank
     @Size(max = 255)

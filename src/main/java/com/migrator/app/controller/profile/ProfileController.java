@@ -4,6 +4,7 @@ import com.migrator.app.constants.ApiConstants;
 import com.migrator.app.core.base.controller.BaseController;
 import com.migrator.app.core.constants.GlobalApiConstants;
 import com.migrator.app.core.dto.req.GlobalApiReq;
+import com.migrator.app.core.dto.req.IDRequest;
 import com.migrator.app.core.dto.res.GlobalApiRes;
 import com.migrator.app.core.enums.Message;
 import com.migrator.app.core.security.permission.RequiresPermission;
@@ -203,5 +204,32 @@ public class ProfileController extends BaseController {
                 successResponse(
                         mappingService.suggestColumnMappings(projectId, id, tableMappingId),
                         Message.SUCCESS, "Suggestions ready"));
+    }
+
+    @GetMapping(ApiConstants.Profile.MEMBERS)
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> listMembers(@PathVariable Long projectId, @PathVariable Long id) {
+        return ResponseEntity.ok(
+                successResponse(
+                        profileService.listMembers(projectId, id),
+                        Message.SUCCESS, "Profile members fetched"));
+    }
+
+    @PostMapping(ApiConstants.Profile.MEMBERS)
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> saveMember(@PathVariable Long projectId, @PathVariable Long id, @Valid @RequestBody GlobalApiReq<IDRequest> request) {
+        return ResponseEntity.ok(
+                successResponse(
+                        profileService.saveMember(projectId, id, request.getData().getId()),
+                        Message.SAVE, "Profile member"));
+    }
+
+    @PostMapping(ApiConstants.Profile.REMOVE_MEMBER)
+    @RequiresPermission(module = ModuleCode.MIGRATION_PROFILES, action = PermissionAction.UPDATE)
+    public ResponseEntity<GlobalApiRes<?>> removeMember(@PathVariable Long projectId, @PathVariable Long id, @PathVariable Long userId) {
+        return ResponseEntity.ok(
+                successResponse(
+                        profileService.removeMember(projectId, id, userId),
+                        Message.SUCCESS, "Profile member removed"));
     }
 }

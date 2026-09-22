@@ -113,9 +113,9 @@ public class MigrationRun extends AuditActiveEntity {
     private String currentTable;
 
     /**
-     * True when the destination environment is marked production. Recorded on the run rather than
-     * read from the environment later: whether this run needed confirmation is a fact about the run,
-     * and an environment reclassified afterwards must not rewrite its own history.
+     * True when the destination connection is marked production. Recorded on the run rather than
+     * read back later: whether this run needed approval is a fact about the run, and a connection
+     * reclassified afterwards must not rewrite its own history.
      */
     @Column(name = "destination_production", nullable = false)
     @Builder.Default

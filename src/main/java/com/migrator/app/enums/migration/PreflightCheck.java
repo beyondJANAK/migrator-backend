@@ -7,7 +7,7 @@ public enum PreflightCheck {
     CONNECTION_UNREACHABLE("Database unreachable", MigrationErrorCategory.CONNECTION),
     /** The destination is READ_ONLY, so a real run could not write even though a dry run can read. */
     DESTINATION_READ_ONLY("Destination is read-only", MigrationErrorCategory.CONNECTION),
-    /** The destination environment is marked production - a real run needs explicit confirmation. */
+    /** The destination connection is marked production - a real run needs approval. */
     DESTINATION_PRODUCTION("Destination is production", MigrationErrorCategory.CONNECTION),
 
     NOTHING_MAPPED("Nothing to migrate", MigrationErrorCategory.SCHEMA),

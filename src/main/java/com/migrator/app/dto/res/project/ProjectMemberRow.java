@@ -7,8 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * One flat {@code project_members} row joined to its user and environment. A member assigned to
- * several environments produces several rows; the service groups them, which keeps the query a
+ * One flat {@code project_members} row joined to its user. The service groups it with the
+ * member's roles, which keeps the query a
  * plain join instead of an aggregate the driver would have to unpack.
  */
 @Getter
@@ -24,8 +24,4 @@ public class ProjectMemberRow {
 
     private String email;
 
-    /** null for a whole-project assignment. */
-    private Long environmentId;
-
-    private String environmentName;
-}
+    /** null for a whole-project assignment. */}

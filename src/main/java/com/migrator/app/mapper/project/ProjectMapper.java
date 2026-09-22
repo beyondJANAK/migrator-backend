@@ -16,7 +16,7 @@ import java.util.Optional;
 public interface ProjectMapper {
 
     /**
-     * Project list. The member and environment counts are correlated subqueries rather than joins,
+     * Project list. The member and connection counts are correlated subqueries rather than joins,
      * so the page's row count stays the project count however many of each a project has.
      */
     @Select("""
@@ -30,8 +30,8 @@ public interface ProjectMapper {
                    p.is_active     as isActive,
                    (select count(distinct pm.user_id) from project_members pm
                      where pm.project_id = p.id and pm.is_active = true) as memberCount,
-                   (select count(*) from environments e
-                     where e.project_id = p.id and e.is_active = true)   as environmentCount
+                   (select count(*) from db_connections c
+                     where c.project_id = p.id and c.is_active = true)   as connectionCount
             from projects p
             where p.is_active = true
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
@@ -47,28 +47,24 @@ public interface ProjectMapper {
     Page<ProjectRes> getProjects(String searchValue, String status, Long userId, boolean isAdmin, Page<ProjectRes> page);
 
     /**
-     * Everyone assigned to one project, one row per environment they may work in (a single row
-     * with a null environment id means the whole project). Ordered so the service can group
+     * Everyone assigned to one project, one row each. Ordered so the service can group
      * without sorting again.
      */
     @Select("""
             select u.id       as userId,
                    u.username as username,
-                   u.email    as email,
-                   pm.environment_id as environmentId,
-                   e.name     as environmentName
+                   u.email    as email
             from project_members pm
             join users u on u.id = pm.user_id and u.is_active = true
-            left join environments e on e.id = pm.environment_id and e.is_active = true
             where pm.project_id = #{projectId}
               and pm.is_active = true
-            order by u.username, e.display_order, e.name
+            order by u.username
             """)
     List<ProjectMemberRow> getMembers(Long projectId);
 
     /**
      * Role names held by the project's members. Separate from {@link #getMembers} on purpose:
-     * joining roles into that query would multiply every environment row by every role.
+     * joining roles into that query would multiply every member row by every role.
      */
     @Select("""
             select distinct ur.user_id as userId, r.name as roleName
@@ -109,8 +105,8 @@ public interface ProjectMapper {
                    p.code        as code,
                    p.name        as name,
                    p.description as description,
-                   (select count(*) from environments e
-                     where e.project_id = p.id and e.is_active = true) as environmentCount
+                   (select count(*) from db_connections c
+                     where c.project_id = p.id and c.is_active = true) as connectionCount
             from projects p
             where p.is_active = true
               and p.status = 'ACTIVE'
@@ -129,8 +125,8 @@ public interface ProjectMapper {
                    p.stop_on_error, p.is_active as isActive,
                    (select count(distinct pm.user_id) from project_members pm
                     where pm.project_id = p.id and pm.is_active = true) as memberCount,
-                   (select count(*) from environments e where e.project_id = p.id
-                    and e.is_active = true) as environmentCount
+                   (select count(*) from db_connections c where c.project_id = p.id
+                    and c.is_active = true) as connectionCount
             from projects p where p.id = #{id} and p.is_active = true
             """)
     Optional<ProjectRes> getProjectById(Long id);

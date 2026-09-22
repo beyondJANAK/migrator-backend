@@ -168,7 +168,7 @@ public class DynamicDataSourceService {
         }
     }
 
-    /** Drops every pool - used when a whole environment or project goes away. */
+    /** Drops every pool - used when a whole project goes away. */
     public void evictAll() {
         pools.keySet().forEach(this::evict);
     }

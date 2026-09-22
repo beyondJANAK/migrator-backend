@@ -23,14 +23,13 @@ public interface ProfileMapper {
                    p.excel_source_id           as excelSourceId,
                    x.file_name                 as excelFileName,
                    sc.name                     as sourceConnectionName,
-                   se.name                     as sourceEnvironmentName,
                    p.destination_connection_id as destinationConnectionId,
                    dc.name                     as destinationConnectionName,
-                   de.name                     as destinationEnvironmentName,
-                   coalesce(de.production, false) as destinationProduction,
+                   coalesce(dc.production, false) as destinationProduction,
                    p.status                    as status,
                    p.version                   as version,
                    p.key_strategy              as keyStrategy,
+                   p.approval_required         as approvalRequired,
                    p.batch_size                as batchSize,
                    p.max_retries               as maxRetries,
                    p.retry_delay_seconds       as retryDelaySeconds,
@@ -42,9 +41,7 @@ public interface ProfileMapper {
             from migration_profiles p
             left join excel_sources x on x.id = p.excel_source_id and x.is_active = true
             left join db_connections sc on sc.id = p.source_connection_id and sc.is_active = true
-            left join environments se on se.id = sc.environment_id
             left join db_connections dc on dc.id = p.destination_connection_id and dc.is_active = true
-            left join environments de on de.id = dc.environment_id
             """;
 
     @Select(PROFILE_SELECT + """
@@ -57,21 +54,13 @@ public interface ProfileMapper {
               and (#{searchValue} = '' or p.name ilike '%' || #{searchValue} || '%'
                                       or p.code ilike '%' || #{searchValue} || '%'
                                       or p.description ilike '%' || #{searchValue} || '%')
+              -- Assignment, not reachability of the two connections: a profile routinely reads
+              -- one database and writes another, so requiring both would hide exactly the
+              -- pipelines somebody is assigned to run.
               and (#{seesAll} = true
-                   or ((sc.id is null
-                        or exists (select 1 from project_members pm
-                                    where pm.user_id = #{userId}
-                                      and pm.project_id = p.project_id
-                                      and pm.is_active = true
-                                      and (pm.environment_id is null
-                                           or pm.environment_id = sc.environment_id)))
-                   and (dc.id is null
-                        or exists (select 1 from project_members pm
-                                    where pm.user_id = #{userId}
-                                      and pm.project_id = p.project_id
-                                      and pm.is_active = true
-                                      and (pm.environment_id is null
-                                           or pm.environment_id = dc.environment_id)))))
+                   or exists (select 1 from profile_members pm
+                               where pm.user_id = #{userId} and pm.profile_id = p.id
+                                 and pm.is_active = true))
             order by p.name
             """)
     Page<ProfileRes> getProfiles(Long projectId, String status, Long connectionId, String searchValue, Long userId, boolean seesAll, Page<ProfileRes> page);
@@ -86,6 +75,15 @@ public interface ProfileMapper {
             order by p.name
             """)
     List<DropdownRes> getProfileOptions(Long projectId);
+
+    @Select("""
+            select u.id as id, u.username as name
+            from profile_members pm
+            join users u on u.id = pm.user_id
+            where pm.profile_id = #{profileId} and pm.is_active = true
+            order by u.username
+            """)
+    List<DropdownRes> getProfileMembers(Long profileId);
 
     @Select(PROFILE_SELECT + " where p.id = #{id} and p.is_active = true")
     Optional<ProfileRes> getProfileById(Long id);

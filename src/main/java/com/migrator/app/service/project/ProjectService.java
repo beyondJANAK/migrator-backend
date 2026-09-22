@@ -21,7 +21,6 @@ import com.migrator.app.dto.res.project.ProjectMemberRow;
 import com.migrator.app.dto.res.project.ProjectPickRes;
 import com.migrator.app.dto.res.project.ProjectRes;
 import com.migrator.app.dto.res.project.UserRoleRow;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.entity.project.Project;
 import com.migrator.app.entity.project.ProjectMember;
 import com.migrator.app.enums.project.ProjectStatus;
@@ -30,7 +29,6 @@ import com.migrator.app.repo.account.UserRepository;
 import com.migrator.app.repo.connection.DbConnectionRepository;
 import com.migrator.app.repo.console.QueryHistoryRepository;
 import com.migrator.app.repo.console.QueryTabRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.profile.MigrationProfileRepository;
 import com.migrator.app.repo.profile.ProfileColumnMappingRepository;
 import com.migrator.app.repo.profile.ProfileTableMappingRepository;
@@ -55,7 +53,6 @@ public class ProjectService {
     private final ProjectAccess projectAccess;
     private final ProjectMapper projectMapper;
     private final ProjectMemberRepository projectMemberRepository;
-    private final EnvironmentRepository environmentRepository;
     private final DbConnectionRepository dbConnectionRepository;
     private final QueryTabRepository queryTabRepository;
     private final QueryHistoryRepository queryHistoryRepository;
@@ -78,7 +75,7 @@ public class ProjectService {
         Project project = EntityLookupUtil.findByIdOrNew(projectRepository, req.getId(), Project::new, "Project");
         if (req.getId() == null) {
             assertCodeAvailable(req.getCode());
-            // Set once: environments, connections and profiles all reference a project by code in
+            // Set once: connections and profiles all reference a project by code in
             // exported configs, so an edit here would break them silently.
             project.setCode(req.getCode());
             project.setStatus(ProjectStatus.ACTIVE);
@@ -105,7 +102,7 @@ public class ProjectService {
 
     /**
      * Archive / restore. Archiving is reversible and non-destructive: the project keeps its
-     * environments, connections and history, it simply drops out of the working navigation.
+     * connections and history, it simply drops out of the working navigation.
      */
     @Transactional
     public String archiveProject(Long id) {
@@ -119,7 +116,7 @@ public class ProjectService {
     }
 
     /**
-     * Soft-deletes the project and hard-deletes what only existed inside it - its environments,
+     * Soft-deletes the project and hard-deletes what only existed inside it - its
      * their connections, and its memberships. Leaving those behind would keep credentials and
      * access alive inside a project nobody can see, and anything reusing the id would inherit them.
      */
@@ -137,16 +134,14 @@ public class ProjectService {
         profileTableMappingRepository.deleteAllByProject(id);
         migrationProfileRepository.deleteAllByProject(id);
         dbConnectionRepository.deleteAllByProject(id);
-        environmentRepository.deleteAllByProject(id);
         projectRepository.deletePermanentlyById(id);
         permissionService.evictAll();
         return true;
     }
 
     /**
-     * Everyone assigned to the project, with the environments they may work in and the roles they
-     * hold. Two queries rather than one: joining roles into the membership rows would multiply
-     * every environment by every role.
+     * Everyone assigned to the project, with the roles they hold. Two queries rather than one:
+     * joining roles into the membership rows would multiply every member by every role.
      */
     public List<ProjectMemberRes> listMembers(Long projectId) {
         LOG.info(className, AppUtil.getMethodName(), GlobalAppConstants.REQUEST, null);
@@ -157,22 +152,14 @@ public class ProjectService {
             rolesByUser.computeIfAbsent(row.getUserId(), key -> new ArrayList<>()).add(row.getRoleName());
         }
 
-        // Insertion-ordered: the query already sorted by username, then environment display order.
         Map<Long, ProjectMemberRes> members = new LinkedHashMap<>();
         for (ProjectMemberRow row : projectMapper.getMembers(projectId)) {
-            ProjectMemberRes member = members.computeIfAbsent(row.getUserId(), userId -> ProjectMemberRes.builder()
+            members.computeIfAbsent(row.getUserId(), userId -> ProjectMemberRes.builder()
                     .userId(userId)
                     .username(row.getUsername())
                     .email(row.getEmail())
-                    .environments(new ArrayList<>())
                     .roles(rolesByUser.getOrDefault(userId, List.of()))
                     .build());
-
-            if (row.getEnvironmentId() == null) {
-                member.setAllEnvironments(true);
-            } else {
-                member.getEnvironments().add(new DropdownRes(row.getEnvironmentId(), row.getEnvironmentName()));
-            }
         }
         return List.copyOf(members.values());
     }
@@ -183,10 +170,11 @@ public class ProjectService {
         EntityLookupUtil.existsByIdOrThrow(projectRepository, projectId, "Project");
         EntityLookupUtil.existsByIdOrThrow(userRepository, req.getUserId(), "User");
 
-        List<ProjectMember> assignments = buildAssignments(projectId, req);
-
         projectMemberRepository.deleteByUserAndProject(req.getUserId(), projectId);
-        projectMemberRepository.saveAll(assignments);
+        projectMemberRepository.save(ProjectMember.builder()
+                .userId(req.getUserId())
+                .projectId(projectId)
+                .build());
         return req.getUserId();
     }
 
@@ -216,39 +204,6 @@ public class ProjectService {
                 req.getPagination()));
     }
 
-    /**
-     * One row per environment the member may work in, or a single null-environment row for the
-     * whole project. Each environment is checked to belong to this project - otherwise the call
-     * would be a way to grant access into someone else's.
-     */
-    private List<ProjectMember> buildAssignments(Long projectId, ProjectMemberReq req) {
-        if (req.isAllEnvironments()) {
-            return List.of(ProjectMember.builder()
-                    .userId(req.getUserId())
-                    .projectId(projectId)
-                    .build());
-        }
-
-        List<Long> environmentIds = req.getEnvironmentIds();
-        if (environmentIds == null || environmentIds.isEmpty()) {
-            throw new BadRequestException("Choose at least one environment, or assign the whole project.");
-        }
-
-        List<ProjectMember> assignments = new ArrayList<>();
-        for (Long environmentId : environmentIds.stream().distinct().toList()) {
-            Environment environment = EntityLookupUtil.findByIdOrThrow(
-                    environmentRepository, environmentId, "Environment");
-            if (!environment.getProjectId().equals(projectId)) {
-                throw new BadRequestException("That environment does not belong to this project.");
-            }
-            assignments.add(ProjectMember.builder()
-                    .userId(req.getUserId())
-                    .projectId(projectId)
-                    .environmentId(environmentId)
-                    .build());
-        }
-        return assignments;
-    }
 
     private void assertCodeAvailable(String code) {
         projectRepository.findByCode(code).ifPresent(existing -> {

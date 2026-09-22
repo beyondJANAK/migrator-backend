@@ -28,7 +28,7 @@ public class HistoryFilterReq extends SearchFilter {
 
     private boolean mineOnly;
 
-    /** Runs that wrote to an environment marked production, which are the ones asked about. */
+    /** Runs that wrote to a connection marked production, which are the ones asked about. */
     private boolean productionOnly;
 
     public String getTriggerKind() {

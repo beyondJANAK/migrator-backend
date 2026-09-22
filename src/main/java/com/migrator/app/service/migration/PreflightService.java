@@ -11,7 +11,6 @@ import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.entity.connection.DbConnection;
-import com.migrator.app.entity.environment.Environment;
 import com.migrator.app.entity.excel.ExcelSource;
 import com.migrator.app.entity.profile.MigrationProfile;
 import com.migrator.app.enums.migration.IssueSeverity;
@@ -21,7 +20,6 @@ import com.migrator.app.enums.profile.ResolvePhase;
 import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.enums.profile.SourceKind;
 import com.migrator.app.repo.connection.DbConnectionRepository;
-import com.migrator.app.repo.environment.EnvironmentRepository;
 import com.migrator.app.repo.excel.ExcelSourceRepository;
 import com.migrator.app.service.access.ProjectAccess;
 import com.migrator.app.service.connection.DynamicDataSourceService;
@@ -53,7 +51,6 @@ public class PreflightService {
     private final ProjectAccess projectAccess;
     private final MappingService mappingService;
     private final DbConnectionRepository connectionRepository;
-    private final EnvironmentRepository environmentRepository;
     private final DynamicDataSourceService dataSourceService;
     private final TableOrderResolver tableOrderResolver;
     private final PostgresTypeSupport typeSupport;
@@ -191,12 +188,10 @@ public class PreflightService {
                     "The destination connection is read-only, so a real run could not write to it. "
                             + "A dry run is unaffected.");
         }
-        Environment environment = EntityLookupUtil.findByIdOrNull(
-                environmentRepository, destination.getEnvironmentId());
-        if (environment != null && environment.isProduction()) {
+        if (destination.isProduction()) {
             add(checks, PreflightCheck.DESTINATION_PRODUCTION, IssueSeverity.WARNING, null,
-                    "The destination is in " + environment.getName()
-                            + ", which is marked production. A real run there needs confirmation.");
+                    "\"" + destination.getName()
+                            + "\" is marked production. A real run there needs approval.");
         }
         return usable;
     }

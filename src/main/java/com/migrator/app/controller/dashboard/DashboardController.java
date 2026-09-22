@@ -46,4 +46,10 @@ public class DashboardController extends BaseController {
         return ResponseEntity.ok(successResponse(dashboardService.recentRuns(), Message.SUCCESS, "Recent runs fetched"));
     }
 
+    @GetMapping(ApiConstants.Dashboard.FAILURES)
+    @RequiresPermission(module = ModuleCode.DASHBOARD, action = PermissionAction.VIEW)
+    public ResponseEntity<GlobalApiRes<?>> failures(@RequestParam(required = false) Integer days) {
+        return ResponseEntity.ok(successResponse(dashboardService.failureCategories(days), Message.SUCCESS, "Failure categories fetched"));
+    }
+
 }

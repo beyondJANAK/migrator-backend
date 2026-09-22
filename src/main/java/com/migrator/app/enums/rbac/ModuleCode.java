@@ -9,8 +9,6 @@ public enum ModuleCode {
     AUDIT_LOGS,
 
     SETTINGS,
-
-    ENVIRONMENTS,
     CONNECTIONS,
     /**
      * The SQL console. Its four actions are not the usual CRUD-on-a-screen: VIEW runs reads,

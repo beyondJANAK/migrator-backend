@@ -23,8 +23,8 @@ import lombok.Setter;
 @Builder
 @Entity
 @Table(name = "db_connections",
-        uniqueConstraints = @UniqueConstraint(name = "uk_connection_environment_code",
-                columnNames = {"environment_id", "code"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_connection_project_code",
+                columnNames = {"project_id", "code"}))
 @AllArgsConstructor
 @NoArgsConstructor
 public class DbConnection extends AuditActiveEntity {
@@ -36,11 +36,6 @@ public class DbConnection extends AuditActiveEntity {
 
     @Column(name = "project_id", nullable = false)
     private Long projectId;
-
-    @Column(name = "environment_id", nullable = false)
-    private Long environmentId;
-
-    /** Stable identifier, unique within the environment and immutable after create. */
     @Column(name = "code", nullable = false, length = 60)
     private String code;
 
@@ -79,6 +74,10 @@ public class DbConnection extends AuditActiveEntity {
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private ConnectionAccessMode accessMode = ConnectionAccessMode.READ_ONLY;
+
+    @Column(name = "production", nullable = false)
+    @Builder.Default
+    private boolean production = false;
 
     @Column(name = "enabled", nullable = false)
     @Builder.Default
