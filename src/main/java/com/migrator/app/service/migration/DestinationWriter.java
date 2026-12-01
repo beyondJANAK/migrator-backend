@@ -7,6 +7,7 @@ import com.migrator.app.entity.connection.DbConnection;
 import com.migrator.app.entity.migration.MigrationRun;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
 import com.migrator.app.enums.profile.DuplicateAction;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.WriteMode;
 import com.migrator.app.service.connection.DynamicDataSourceService;
 import lombok.RequiredArgsConstructor;
@@ -115,7 +116,7 @@ public class DestinationWriter {
         public void sourceKey(String key) { this.sourceKey = key; }
 
         private final TableMappingRes table;
-        private final List<String> columns;
+        private List<String> columns;
         private final String qualifiedTable;
         private final String keyColumn;
         private final String keyColumnType;
@@ -145,6 +146,15 @@ public class DestinationWriter {
             this.keyColumn = primaryKeys.size() == 1 ? primaryKeys.get(0).getColumnName() : null;
             this.keyColumnType = primaryKeys.size() == 1 ? primaryKeys.get(0).getDataType() : null;
 
+            // A derived key is supplied by the run rather than mapped from a column, so it is not
+            // in the caller's list and would otherwise be dropped when the insert is assembled.
+            if (table.getEffectiveKeyStrategy() == KeyStrategy.DETERMINISTIC_UUID
+                    && keyColumn != null && !this.columns.contains(keyColumn)) {
+                List<String> withKey = new ArrayList<>(this.columns);
+                withKey.add(keyColumn);
+                this.columns = List.copyOf(withKey);
+            }
+
             // What UPSERT keys its ON CONFLICT on: the profile's key columns when it names them,
             // otherwise the destination's primary key.
             List<String> keys = splitCsvStripped(table.getKeyColumns());
@@ -159,6 +169,11 @@ public class DestinationWriter {
          * @throws RowValueException carrying a category, so a failed record says what kind of
          *                           failure it was rather than only quoting the database
          */
+        /** The destination's single primary-key column, or null when it has none or several. */
+        public String keyColumn() {
+            return keyColumn;
+        }
+
         public Written write(Map<String, Object> values) {
             if (ledger == null) throw new IllegalStateException("Destination execution journal is required.");
             return ledger.write(executionId, table.getId(), sourceKey, schema, table.getDestinationTable(), keyColumn, () -> writeRow(values));

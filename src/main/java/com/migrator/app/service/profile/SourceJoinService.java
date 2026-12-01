@@ -3,6 +3,7 @@ package com.migrator.app.service.profile;
 import com.migrator.app.core.exception.BadRequestException;
 import com.migrator.app.core.utils.common.NullAwareBeanUtils;
 import com.migrator.app.dto.req.profile.SourceJoinReq;
+import com.migrator.app.dto.res.connection.SchemaColumnRes;
 import com.migrator.app.dto.req.profile.TableMappingReq;
 import com.migrator.app.dto.res.profile.SourceJoinRes;
 import com.migrator.app.entity.profile.ProfileSourceJoin;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static com.migrator.app.core.utils.common.CollectionUtils.orEmpty;
 import static com.migrator.app.core.utils.common.StringUtils.blankToNull;
@@ -27,6 +29,7 @@ import static com.migrator.app.core.utils.common.StringUtils.splitCsv;
 public class SourceJoinService {
 
     private final NullAwareBeanUtils nullAwareBeanUtils;
+    private final TypeCompatibility typeCompatibility;
 
     /**
      * A mapping composing its row from this many tables is a view, and belongs in the source
@@ -37,6 +40,16 @@ public class SourceJoinService {
     private final ProfileSourceJoinRepository sourceJoinRepository;
 
     public void assertJoinsValid(TableMappingReq row) {
+        assertJoinsValid(row, table -> List.of());
+    }
+
+    /**
+     * @param columnsOf the source table's columns, or an empty list where they could not be read.
+     *                  An unreachable source database must not stop somebody editing a profile, so
+     *                  an empty list skips the checks that need a schema and leaves the rest.
+     */
+    public void assertJoinsValid(TableMappingReq row,
+                                 Function<String, List<SchemaColumnRes>> columnsOf) {
         List<SourceJoinReq> joins = orEmpty(row.getSourceJoins());
         if (joins.isEmpty()) {
             return;
@@ -60,7 +73,54 @@ public class SourceJoinService {
                         + " are both called " + alias + ", so a column named after it is ambiguous.");
             }
             assertJoinOnValid(join, row.getSourceTable());
+            assertJoinable(join, row.getSourceTable(), columnsOf);
         }
+    }
+
+    /**
+     * Whether the two tables can actually be joined on the columns named.
+     *
+     * <p>The structural check above only proves the pairs are shaped like columns. This one asks
+     * the source database whether they exist and whether they can be compared - an integer matched
+     * to a varchar is not a slow join, it is a read that fails outright, and finding that out at
+     * the first batch of a migration is far too late.</p>
+     */
+    private void assertJoinable(SourceJoinReq join, String baseTable,
+                                Function<String, List<SchemaColumnRes>> columnsOf) {
+        List<SchemaColumnRes> baseColumns = columnsOf.apply(baseTable);
+        List<SchemaColumnRes> joinColumns = columnsOf.apply(join.getJoinTable().trim());
+        if (baseColumns.isEmpty() || joinColumns.isEmpty()) {
+            return;
+        }
+
+        for (String pair : splitCsv(join.getJoinOn())) {
+            String[] sides = pair.split("=");
+            String baseName = sides[0].trim();
+            String joinName = sides[1].trim();
+
+            SchemaColumnRes base = find(baseColumns, baseName);
+            if (base == null) {
+                throw new BadRequestException(baseTable + " has no column called " + baseName + ".");
+            }
+            SchemaColumnRes joined = find(joinColumns, joinName);
+            if (joined == null) {
+                throw new BadRequestException(join.getJoinTable() + " has no column called "
+                        + joinName + ".");
+            }
+            if (!typeCompatibility.isComparable(base.getDataType(), joined.getDataType())) {
+                throw new BadRequestException(baseTable + "." + baseName + " is "
+                        + base.getDataType() + " and " + join.getJoinTable() + "." + joinName
+                        + " is " + joined.getDataType()
+                        + ". These cannot be compared, so the join would fail the whole read.");
+            }
+        }
+    }
+
+    private SchemaColumnRes find(List<SchemaColumnRes> columns, String name) {
+        return columns.stream()
+                .filter(column -> column.getColumnName().equalsIgnoreCase(name))
+                .findFirst()
+                .orElse(null);
     }
 
     /** Replaces one table mapping's joins with what was submitted. */

@@ -86,6 +86,11 @@ public class KeysetSourceReader implements SourceReader {
 
         StringBuilder sql = new StringBuilder(projection.selectFrom());
         List<Object> arguments = new ArrayList<>();
+        List<String> predicates = new ArrayList<>();
+        String filter = filterOf(table);
+        if (filter != null) {
+            predicates.add(filter);
+        }
 
         if (keyColumn != null) {
             String qualified = quote(baseAlias) + "." + quote(keyColumn);
@@ -102,8 +107,13 @@ public class KeysetSourceReader implements SourceReader {
                 // reintroduced by the code meant to implement it. And it orders lexicographically,
                 // so '10000' sorts before '2' - correct, since it is still a total order, but
                 // baffling to anyone reading a checkpoint.
-                sql.append(" where ").append(qualified).append(" > ")
-                        .append(castable(keyType) ? "cast(? as " + keyType + ")" : "?");
+                predicates.add(qualified + " > "
+                        + (castable(keyType) ? "cast(? as " + keyType + ")" : "?"));
+            }
+            // The filter is appended first so the checkpoint's argument stays the last one bound,
+            // whichever predicates are present.
+            where(sql, predicates);
+            if (afterKey != null) {
                 arguments.add(afterKey);
             }
             // The order is what makes the comparison above mean "the next ones". Without it the
@@ -114,6 +124,7 @@ public class KeysetSourceReader implements SourceReader {
         }
 
         if (keyColumn == null) {
+            where(sql, predicates);
             sql.append(" limit ?"); arguments.add(Math.min(batchSize, 10_000) + 1);
         }
         List<Map<String, Object>> rows =
@@ -138,8 +149,29 @@ public class KeysetSourceReader implements SourceReader {
         if (projection.isEmpty()) {
             return List.of();
         }
+        StringBuilder sql = new StringBuilder(projection.selectFrom());
+        String filter = filterOf(table);
+        where(sql, filter == null ? List.of() : List.of(filter));
+        sql.append(" limit ?");
         return dataSourceService.jdbcTemplate(source)
-                .query(projection.selectFrom() + " limit ?", KeysetSourceReader::toRow, limit);
+                .query(sql.toString(), KeysetSourceReader::toRow, limit);
+    }
+
+    private static void where(StringBuilder sql, List<String> predicates) {
+        if (!predicates.isEmpty()) {
+            sql.append(" where ").append(String.join(" and ", predicates));
+        }
+    }
+
+    /**
+     * The mapping's filter, parenthesised.
+     *
+     * <p>Without the brackets a filter containing {@code or} would bind loosely against the keyset
+     * predicate and the walk would return rows it had already returned - forever.</p>
+     */
+    private String filterOf(TableMappingRes table) {
+        String filter = table.getFilterCondition();
+        return filter == null || filter.isBlank() ? null : "(" + filter.trim() + ")";
     }
 
     private record Projection(List<String> selects, String from) {

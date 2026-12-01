@@ -56,6 +56,9 @@ public class TableMappingRes {
 
     private String sourceBusinessKey;
 
+    /** Narrows which source rows this mapping reads. Null reads every row. */
+    private String filterCondition;
+
     /** Null when the mapping takes the profile's default; {@link #effectiveKeyStrategy} resolves it. */
     private KeyStrategy keyStrategy;
 

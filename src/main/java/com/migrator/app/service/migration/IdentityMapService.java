@@ -13,11 +13,13 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /** Application-side business identity index. DestinationLedger owns durable operation replay. */
 @Service
@@ -25,6 +27,15 @@ import java.util.Optional;
 public class IdentityMapService {
 
     private static final int CACHE_SIZE = 20_000;
+
+    /**
+     * The namespace every derived key is generated under, fixed for the life of the product.
+     *
+     * <p>Changing it changes every key the strategy would derive, which would make a second run of
+     * an existing profile insert a duplicate of every row rather than match what is there.</p>
+     */
+    private static final byte[] NAMESPACE = uuidBytes(
+            UUID.fromString("6f1b9d2e-8f3a-5c47-9a52-1d4c7b0e6a11"));
 
     /** Printable reserved namespace; mapping validation excludes it. */
     static final String ROLLBACK_ENTITY_PREFIX = "__migrator_rollback__:";
@@ -126,6 +137,46 @@ public class IdentityMapService {
         }
     }
 
+    /**
+     * The destination key a DETERMINISTIC_UUID mapping writes: a name-based UUID (version 5) over
+     * the entity and its business key.
+     *
+     * <p>Derived rather than read back, which is the whole point of the strategy: a child row can
+     * compute its parent's key from the same two facts, so a reference does not have to wait for
+     * the parent to be written and be looked up afterwards. The same input always gives the same
+     * UUID, so re-running a migration rewrites the rows it wrote before instead of duplicating
+     * them.</p>
+     *
+     * <p>The entity is part of the name, so two tables whose natural keys collide - a customer 1
+     * and an order 1 - do not derive the same key.</p>
+     */
+    public String deterministicKey(String logicalEntity, List<String> businessKeyValues) {
+        byte[] name = (logicalEntity + "|" + text(businessKeyValues))
+                .getBytes(StandardCharsets.UTF_8);
+        MessageDigest sha1;
+        try {
+            sha1 = MessageDigest.getInstance("SHA-1");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 is not available", e);
+        }
+        sha1.update(NAMESPACE);
+        byte[] digest = sha1.digest(name);
+
+        byte[] bytes = Arrays.copyOf(digest, 16);
+        bytes[6] = (byte) ((bytes[6] & 0x0f) | 0x50);
+        bytes[8] = (byte) ((bytes[8] & 0x3f) | 0x80);
+
+        long high = 0;
+        long low = 0;
+        for (int index = 0; index < 8; index++) {
+            high = (high << 8) | (bytes[index] & 0xffL);
+        }
+        for (int index = 8; index < 16; index++) {
+            low = (low << 8) | (bytes[index] & 0xffL);
+        }
+        return new UUID(high, low).toString();
+    }
+
     public String hash(List<String> businessKeyValues) {
         return sha256(text(businessKeyValues));
     }
@@ -138,6 +189,17 @@ public class IdentityMapService {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("Cannot encode business key", e);
         }
+    }
+
+    private static byte[] uuidBytes(UUID uuid) {
+        byte[] bytes = new byte[16];
+        long high = uuid.getMostSignificantBits();
+        long low = uuid.getLeastSignificantBits();
+        for (int index = 0; index < 8; index++) {
+            bytes[index] = (byte) (high >>> (8 * (7 - index)));
+            bytes[8 + index] = (byte) (low >>> (8 * (7 - index)));
+        }
+        return bytes;
     }
 
     private static String sha256(String value) {

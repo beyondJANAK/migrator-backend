@@ -94,6 +94,17 @@ public class ProfileTableMapping extends AuditActiveEntity {
     @Enumerated(EnumType.STRING)
     private KeyStrategy keyStrategy;
 
+    /**
+     * A boolean SQL predicate narrowing which source rows this mapping reads, written against the
+     * source table and its joins - {@code user_type = 'SEEKER'}. Null reads every row.
+     *
+     * <p>Held as text and pasted into the read, so it is the one place a profile author's SQL
+     * reaches the source database directly. That is the same reach the SQL console already gives
+     * them; what the validator refuses is anything that could end the statement and start another.
+     */
+    @Column(name = "filter_condition", length = 1000)
+    private String filterCondition;
+
     /** Which source column supplies the key, for {@link KeyStrategy#FROM_SOURCE_COLUMN} only. */
     @Column(name = "key_source_column", length = 128)
     private String keySourceColumn;

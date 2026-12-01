@@ -67,6 +67,10 @@ public class TableMappingReq {
     @Size(max = 500)
     private String sourceBusinessKey;
 
+    /** A boolean SQL predicate narrowing the rows read - {@code user_type = 'SEEKER'}. */
+    @Size(max = 1000)
+    private String filterCondition;
+
     /** Null means "whatever the profile's default says". */
     @ValidEnum(enumClass = KeyStrategy.class, nullable = true)
     private String keyStrategy;

@@ -47,12 +47,12 @@ public class ProfileReq {
     @ValidEnum(enumClass = KeyStrategy.class)
     private String keyStrategy = "DESTINATION_GENERATED";
 
+    /** Null means "whatever suits the destination", which is on for a production one. */
+    private Boolean approvalRequired;
+
     /** Rows per batch. The ceiling is a memory guard - a batch is held in memory before it is written. */
     @Min(1)
     @Max(50000)
-    /** A production destination forces approval regardless of this. */
-    private Boolean approvalRequired;
-
     private int batchSize = 1000;
 
     @Min(0)

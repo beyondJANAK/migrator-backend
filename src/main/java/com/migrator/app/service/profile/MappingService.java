@@ -42,6 +42,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 import static com.migrator.app.core.utils.common.StringUtils.blankToNull;
 import static com.migrator.app.core.utils.common.StringUtils.isBlank;
@@ -91,8 +92,11 @@ public class MappingService {
         // Everything is checked before anything is written, so a rejected list leaves the profile
         // exactly as it was rather than half-applied.
         submitted.forEach(this::assertWriteModeValid);
+        submitted.forEach(this::assertFilterValid);
         submitted.forEach(row -> assertIdentityValid(row, profile));
-        submitted.forEach(sourceJoinService::assertJoinsValid);
+        Function<String, List<SchemaColumnRes>> sourceColumns =
+                sourceColumnResolver(projectId, profile.getSourceConnectionId());
+        submitted.forEach(row -> sourceJoinService.assertJoinsValid(row, sourceColumns));
         assertEntitiesAgree(submitted);
 
         List<ProfileTableMapping> existing = tableMappingRepository.findByProfile(profile.getId());
@@ -124,6 +128,7 @@ public class MappingService {
             mapping.setSourceBusinessKey(normaliseCsv(row.getSourceBusinessKey()));
             mapping.setKeyStrategy(row.getKeyStrategy() == null ? null : KeyStrategy.valueOf(row.getKeyStrategy()));
             mapping.setKeySourceColumn(blankToNull(row.getKeySourceColumn()));
+            mapping.setFilterCondition(blankToNull(row.getFilterCondition()));
 
             Long savedId = tableMappingRepository.save(mapping).getId();
             // Joins are written in the same transaction as the mapping they widen: column mappings
@@ -392,8 +397,8 @@ public class MappingService {
         KeyStrategy strategy = row.getKeyStrategy() == null
                 ? profile.getKeyStrategy() : KeyStrategy.valueOf(row.getKeyStrategy());
 
-        if (strategy == KeyStrategy.FROM_SOURCE_COLUMN || strategy == KeyStrategy.DETERMINISTIC_UUID)
-            throw new BadRequestException("This key strategy is not executable yet. Choose destination-generated or explicitly mapped source keys.");
+        if (strategy == KeyStrategy.FROM_SOURCE_COLUMN)
+            throw new BadRequestException("This key strategy is not executable yet. Choose destination-generated, derived or explicitly mapped source keys.");
         if (strategy == KeyStrategy.FROM_SOURCE_COLUMN && isBlank(row.getKeySourceColumn())) {
             throw new BadRequestException(row.getSourceTable()
                     + " takes its key from a source column but does not say which one.");
@@ -535,12 +540,26 @@ public class MappingService {
         }
     }
 
+    /**
+     * Two mappings may fill the same destination column only when neither can reach the other's rows.
+     *
+     * <p>The contention this prevents is real but narrower than "the same column twice": it is two
+     * mappings writing the same destination <em>row</em>, where the value that survives is decided
+     * by the order the tables happen to run in. Only UPDATE and UPSERT can touch a row another
+     * mapping wrote - an insert always creates its own, and this profile's duplicate handling is
+     * limited to failing or skipping, never overwriting.</p>
+     *
+     * <p>So ten lookup tables inserting into one reference table, or a UK and a US customer table
+     * inserting into one, are not contention at all. They are the ordinary way one destination
+     * table is filled from several sources, and refusing them left no way to express it.</p>
+     */
     private void assertNotClaimedElsewhere(Long profileId, ProfileTableMapping tableMapping,
                                            List<ColumnMappingReq> submitted) {
         List<ProfileTableMapping> siblings = tableMappingRepository.findByProfile(profileId).stream()
                 .filter(ProfileTableMapping::isIncluded)
                 .filter(candidate -> !candidate.getId().equals(tableMapping.getId()))
                 .filter(candidate -> sameDestination(candidate, tableMapping))
+                .filter(candidate -> canReachAnotherMappingsRows(candidate, tableMapping))
                 .toList();
         if (siblings.isEmpty()) {
             return;
@@ -560,13 +579,72 @@ public class MappingService {
             }
             ProfileTableMapping owner = claimed.get(row.getDestinationColumn().trim().toLowerCase());
             if (owner != null) {
-                throw new BadRequestException(("%s is already mapped by %s -> %s. A destination "
-                        + "column can only be filled from one place, otherwise which value lands "
-                        + "depends on the order the tables run in.")
+                throw new BadRequestException(("%s is already mapped by %s -> %s, and one of the two "
+                        + "writes with %s. A mapping that can update an existing row shares that row "
+                        + "with the other, so which value lands would depend on the order they run "
+                        + "in.")
                         .formatted(row.getDestinationColumn(), owner.getSourceTable(),
-                                owner.getDestinationTable()));
+                                owner.getDestinationTable(),
+                                updatingModeOf(owner, tableMapping).getLabel().toLowerCase()));
             }
         }
+    }
+
+    /** True when either mapping writes in a mode that can land on a row the other one wrote. */
+    private boolean canReachAnotherMappingsRows(ProfileTableMapping left, ProfileTableMapping right) {
+        return writesOverExistingRows(left) || writesOverExistingRows(right);
+    }
+
+    private boolean writesOverExistingRows(ProfileTableMapping mapping) {
+        return mapping.getWriteMode() != null && mapping.getWriteMode().requiresKeyColumns();
+    }
+
+    /** Whichever of the pair is the updating one - the reason the pairing is refused. */
+    private WriteMode updatingModeOf(ProfileTableMapping owner, ProfileTableMapping current) {
+        return writesOverExistingRows(owner) ? owner.getWriteMode() : current.getWriteMode();
+    }
+
+    /**
+     * A filter is pasted into the read, so it must be a predicate and nothing else.
+     *
+     * <p>What is refused is only what could end the statement and begin another - a semicolon, or a
+     * comment marker that would hide the rest of the line. The predicate itself is not parsed: the
+     * source database is the only thing that knows whether the columns exist and the types compare,
+     * and a half-written SQL parser here would reject valid filters while missing invalid ones.</p>
+     */
+    private void assertFilterValid(TableMappingReq row) {
+        String filter = blankToNull(row.getFilterCondition());
+        if (filter == null) {
+            return;
+        }
+        if (filter.indexOf(';') >= 0 || filter.contains("--") || filter.contains("/*")) {
+            throw new BadRequestException("The filter on " + row.getSourceTable()
+                    + " may only be a condition. Remove any semicolon or comment from it.");
+        }
+    }
+
+    /**
+     * Reads a source table's columns once per save, and gives up quietly.
+     *
+     * <p>A profile is edited far more often than its source database is reachable - over VPN, on a
+     * laptop, against a server that is down for the evening. Failing the save would make the editor
+     * unusable exactly when somebody is trying to prepare work for later, so an unreadable table
+     * returns no columns and the checks that need them are skipped. Preflight and the dry run ask
+     * the same questions again against a live connection.</p>
+     */
+    private Function<String, List<SchemaColumnRes>> sourceColumnResolver(Long projectId,
+                                                                        Long connectionId) {
+        if (connectionId == null) {
+            return table -> List.of();
+        }
+        Map<String, List<SchemaColumnRes>> cache = new HashMap<>();
+        return table -> cache.computeIfAbsent(table.toLowerCase(), name -> {
+            try {
+                return connectionService.listColumns(projectId, connectionId, table);
+            } catch (RuntimeException e) {
+                return List.of();
+            }
+        });
     }
 
     /** Same destination table, treating an unset schema as the connection's default. */

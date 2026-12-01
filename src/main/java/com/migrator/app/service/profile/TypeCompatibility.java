@@ -40,6 +40,38 @@ public class TypeCompatibility {
         return source == Family.TEXT;
     }
 
+    /**
+     * True when two columns can be compared to each other, as a join's {@code on} does.
+     *
+     * <p>Not {@link #isCompatible}: that asks whether a value can be *written* into a column, so it
+     * lets anything through to a text destination. Comparing an integer to a varchar is not the
+     * same act - PostgreSQL refuses it outright, and a join built on that pair fails the whole
+     * read rather than one row.</p>
+     */
+    public boolean isComparable(String leftType, String rightType) {
+        Family left = familyOf(leftType);
+        Family right = familyOf(rightType);
+
+        if (left == Family.OTHER || right == Family.OTHER) {
+            return true;
+        }
+        if (left == right) {
+            return true;
+        }
+        // The numeric families compare across the whole range without a cast, and so do a date and
+        // a timestamp - PostgreSQL reads the date as midnight rather than refusing the operator.
+        return (numeric(left) && numeric(right)) || (dateLike(left) && dateLike(right));
+    }
+
+    private static boolean numeric(Family family) {
+        return family == Family.INTEGER || family == Family.DECIMAL;
+    }
+
+    /** TIME is deliberately absent: a time of day and a timestamp have no comparison operator. */
+    private static boolean dateLike(Family family) {
+        return family == Family.DATE || family == Family.TIMESTAMP;
+    }
+
     private Family familyOf(String rawType) {
         if (rawType == null || rawType.isBlank()) {
             return Family.OTHER;

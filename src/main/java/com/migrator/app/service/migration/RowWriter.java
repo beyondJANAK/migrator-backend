@@ -3,6 +3,7 @@ package com.migrator.app.service.migration;
 import com.migrator.app.dto.res.profile.ColumnMappingRes;
 import com.migrator.app.dto.res.profile.TableMappingRes;
 import com.migrator.app.enums.migration.MigrationErrorCategory;
+import com.migrator.app.enums.profile.KeyStrategy;
 import com.migrator.app.enums.profile.LookupMissingAction;
 import com.migrator.app.enums.profile.ResolveVia;
 import com.migrator.app.enums.profile.WriteMode;
@@ -74,6 +75,13 @@ public class RowWriter {
                 // then failed on something afterwards.
                 if (identityMap.find(entity, businessKeyHash).isPresent()) {
                     return skipped(values);
+                }
+                // Derived before the row is composed so a mapped column may still override it -
+                // a profile that maps the key explicitly has said what it wants there.
+                if (mapping.getEffectiveKeyStrategy() == KeyStrategy.DETERMINISTIC_UUID
+                        && write.keyColumn() != null) {
+                    values.put(write.keyColumn(),
+                            identityMapService.deterministicKey(entity, keyValues));
                 }
             }
 

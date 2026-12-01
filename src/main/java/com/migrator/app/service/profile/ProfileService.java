@@ -141,8 +141,9 @@ public class ProfileService {
         profile.setSourceConnectionId(SourceKind.valueOf(req.getSourceKind()).isDatabase() ? req.getSourceConnectionId() : null);
         profile.setExcelSourceId(SourceKind.valueOf(req.getSourceKind()).isDatabase() ? null : req.getExcelSourceId());
 
-        if (KeyStrategy.valueOf(req.getKeyStrategy()) == KeyStrategy.DETERMINISTIC_UUID || KeyStrategy.valueOf(req.getKeyStrategy()) == KeyStrategy.FROM_SOURCE_COLUMN)
-            throw new BadRequestException("This key strategy is not executable yet.");
+        if (KeyStrategy.valueOf(req.getKeyStrategy()) == KeyStrategy.FROM_SOURCE_COLUMN)
+            throw new BadRequestException("Taking the key from a source column is not executable yet. "
+                    + "Choose destination-generated or derived keys.");
         profile.setKeyStrategy(KeyStrategy.valueOf(req.getKeyStrategy()));
 
         if (connectionsChanged) {

@@ -24,8 +24,25 @@ final class ExecutionCapabilities {
         if (source.connection() != null && !ExecutionPlanService.schema(table.getSourceSchema(),source.connection()).equals(ExecutionPlanService.schema(null,source.connection())))
             issues.add("Use a source connection whose default schema matches this mapping.");
         KeyStrategy strategy = table.getEffectiveKeyStrategy();
-        if (strategy == KeyStrategy.DETERMINISTIC_UUID || strategy == KeyStrategy.FROM_SOURCE_COLUMN)
-            issues.add("This key strategy is not implemented. Use destination-generated keys or explicitly mapped source keys.");
+        if (strategy == KeyStrategy.FROM_SOURCE_COLUMN)
+            issues.add("This key strategy is not implemented. Use destination-generated, derived, or explicitly mapped source keys.");
+        if (strategy == KeyStrategy.DETERMINISTIC_UUID) {
+            if (table.getLogicalEntity() == null || table.getSourceBusinessKey() == null)
+                issues.add("A derived key is computed from the logical entity and business key; name both on this table.");
+            // The derived value is a UUID and is written as one. A narrower or differently typed
+            // key column would take it as text and the two databases would disagree about what the
+            // key is - or the insert would simply be rejected.
+            String keyType = destinationSchema.getOrDefault(table.getDestinationTable(), List.of())
+                    .stream()
+                    .filter(SchemaColumnRes::isPrimaryKey)
+                    .map(SchemaColumnRes::getDataType)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .map(type -> type.toLowerCase(Locale.ROOT))
+                    .orElse("");
+            if (!keyType.isEmpty() && !keyType.contains("uuid"))
+                issues.add("A derived key needs a uuid destination primary key; " + table.getDestinationTable() + " has " + keyType + ".");
+        }
         if (table.getSourceJoins() != null) for (SourceJoinRes join : table.getSourceJoins()) {
             var keys = keys(sourceSchema.getOrDefault(join.getJoinTable(),List.of()));
             Set<String> targets = new HashSet<>();
